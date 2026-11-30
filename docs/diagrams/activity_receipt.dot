@@ -1,0 +1,25 @@
+digraph activity_receipt {
+graph [fontname="Helvetica", fontsize=11, bgcolor="white", pad=0.3];
+ node [fontname="Helvetica", fontsize=10];
+ edge [fontname="Helvetica", fontsize=9];
+
+label="Stock receipt (ingredient delivery)"; labelloc=t; rankdir=TB; nodesep=0.45; ranksep=0.45; newrank=true;
+subgraph "cluster_Inventory Staff" { label="Inventory Staff"; style=solid; color="#888888";
+s [shape=circle, style=filled, fillcolor=black, width=0.22, label=""];
+enter [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Select supplier and date; for each ingredient\nenter batch number, quantity and expiry date"];
+e [shape=doublecircle, style=filled, fillcolor=black, width=0.18, label=""];
+}
+subgraph "cluster_System" { label="System"; style=solid; color="#888888";
+valid [shape=diamond, style=filled, fillcolor="#FFFFFF", height=0.7, label="Input valid?"];
+msg [shape=box, style="rounded,filled", fillcolor="#EDEDED", label="Show message: quantity not above zero,\nfuture delivery date, expiry before delivery\nor duplicate batch number"];
+save [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="One transaction: save delivery, create one\nbatch per line, increase ingredient stock,\nwrite a stock movement per line"];
+alerts [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Recalculate low-stock and\nnear-expiry warnings"];
+}
+s -> enter [label=""];
+enter -> valid [label=""];
+valid -> msg [label="no"];
+msg -> enter [label="correct"];
+valid -> save [label="yes"];
+save -> alerts [label=""];
+alerts -> e [label=""];
+}

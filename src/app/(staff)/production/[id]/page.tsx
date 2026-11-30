@@ -1,106 +1,107 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CircleAlert } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { requirePermission } from "@/lib/auth";
-import { can } from "@/lib/permissions";
-import { date, dateTime, qty, dbIso } from "@/lib/format";
-import { estimateRequirements } from "@/lib/stock";
-import { PageHeader } from "@/components/page-header";
-import { Indicator, StatusBadge } from "@/components/status-badge";
-import { StatCard } from "@/components/stat-card";
-import { ActionForm, SubmitButton } from "@/components/action-form";
+import { requireUser, can } from "@/lib/auth";
+import { fmtDate, fmtDateTime, isoDate, qty } from "@/lib/utils";
+import { ProductionService } from "@/services/ProductionService";
+import { cancelBatch, completeBatch, startBatch } from "@/app/actions";
+import { ActionButton, ActionForm, FormField } from "@/components/forms";
+import { PageHeader, Section, StatusBadge } from "@/components/layout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { startBatch } from "@/app/actions/production";
-import { CompleteForm } from "./complete-form";
 
-export default async function BatchDetail({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requirePermission("production.view");
-  const id = Number((await params).id);
-  if (!Number.isInteger(id)) notFound();
-  const b = await prisma.productionBatch.findUnique({
-    where: { id },
-    include: { product: true, recipe: true, responsible: true, usage: { include: { ingredient: true, ingredientBatch: true } } },
+export default async function BatchPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireUser("production.view");
+  const batch = await prisma.productionBatch.findUnique({
+    where: { id: Number((await params).id) || 0 },
+    include: { product: true, recipe: true, staff: true, usage: { include: { ingredient: true } } },
   });
-  if (!b) notFound();
-  const open = b.status !== "COMPLETED";
-  const requirements = open ? await estimateRequirements(prisma, b.recipeId, b.plannedQty) : [];
+  if (!batch) notFound();
+  const open = batch.status === "PLANNED" || batch.status === "IN_PROGRESS";
+  const requirements = open ? await ProductionService.estimate(prisma, batch.recipeId, batch.plannedQty) : [];
   const short = requirements.filter((r) => r.shortfall > 0);
-  const record = can(user.role, "production.record");
+  const canRecord = can(user.role, "production.record");
 
   return (
     <>
-      <PageHeader
-        back={{ href: `/production?date=${dbIso(b.productionDate)}`, label: "Production" }}
-        title={b.product.name}
-        description={`Batch ${b.batchCode} on ${date(b.productionDate)}. Responsible: ${b.responsible.fullName}. Recipe: ${b.recipe.name}.`}
-        actions={<StatusBadge status={b.status} />}
-      />
-      <div className="grid gap-4 sm:grid-cols-4">
-        <StatCard label="Planned" value={b.plannedQty} />
-        <StatCard label="Produced" value={b.actualQty ?? "—"} />
-        <StatCard label="Damaged or wasted" value={b.status === "COMPLETED" ? b.wasteQty : "—"} tone={b.wasteQty > 0 ? "warn" : undefined} />
-        <StatCard label="Good output" value={b.actualQty !== null ? b.actualQty - b.wasteQty : "—"} hint={b.actualQty !== null ? `${b.actualQty - b.plannedQty >= 0 ? "+" : ""}${b.actualQty - b.plannedQty} compared with the plan` : undefined} />
-      </div>
-      {open && short.length > 0 && (
-        <Alert variant="destructive" data-testid="shortfall-warning">
-          <CircleAlert />
-          <AlertTitle>Not enough ingredient stock</AlertTitle>
-          <AlertDescription>This batch can’t be finalised until there is enough of: {short.map((s) => `${s.name} (short by ${s.shortfall} ${s.unit})`).join(", ")}.</AlertDescription>
-        </Alert>
-      )}
-      <div className="grid items-start gap-6 xl:grid-cols-[1.3fr_1fr]">
-        {open ? (
-          <Card className="gap-0 pb-0">
-            <CardHeader className="pb-4"><CardTitle>Ingredients needed</CardTitle><CardDescription>From the recipe, scaled to {b.plannedQty} units</CardDescription></CardHeader>
+      <PageHeader title={`Batch ${batch.reference}`} description={`${batch.product.name}, production date ${fmtDate(batch.productionDate)}`}>
+        <Button variant="outline" asChild><Link href={`/production?tab=plan&date=${isoDate(batch.productionDate)}`}>Back to plan</Link></Button>
+        {batch.status === "PLANNED" && canRecord && <ActionButton action={startBatch} values={{ id: batch.id }} label="Start batch" variant="default" size="default" />}
+        {open && can(user.role, "production.plan") && <ActionButton action={cancelBatch} values={{ id: batch.id }} label="Cancel batch" size="default" />}
+      </PageHeader>
+
+      <Section title="Batch details">
+        <dl className="grid gap-4 text-sm sm:grid-cols-3 lg:grid-cols-6">
+          <div><dt className="text-muted-foreground">Status</dt><dd><StatusBadge status={batch.status} /></dd></div>
+          <div><dt className="text-muted-foreground">Recipe</dt><dd>{batch.recipe.name}</dd></div>
+          <div><dt className="text-muted-foreground">Responsible staff</dt><dd>{batch.staff.fullName}</dd></div>
+          <div><dt className="text-muted-foreground">Planned quantity</dt><dd>{batch.plannedQty} units</dd></div>
+          <div><dt className="text-muted-foreground">Actual quantity</dt><dd>{batch.actualQty === null ? "-" : `${batch.actualQty} units`}</dd></div>
+          <div><dt className="text-muted-foreground">Damaged or wasted</dt><dd>{batch.status === "COMPLETED" ? `${batch.wasteQty} units` : "-"}</dd></div>
+        </dl>
+        {batch.completedAt && <p className="mt-4 text-sm text-muted-foreground">Finalised on {fmtDateTime(batch.completedAt)}.</p>}
+      </Section>
+
+      {open && (
+        <Section title="Estimated ingredient needs" description={`From the recipe, scaled to ${batch.plannedQty} units, compared with usable (not expired) stock.`}>
+          <div className="flex flex-col gap-4">
+            {short.length > 0 && (
+              <Alert variant="destructive">
+                <AlertTitle>Insufficient stock</AlertTitle>
+                <AlertDescription>{short.map((r) => `${r.name} needs ${qty(r.required)} ${r.unit}, only ${qty(r.available)} ${r.unit} available`).join("; ")}. This batch cannot be started or finalised until the ingredients are available.</AlertDescription>
+              </Alert>
+            )}
             <Table>
-              <TableHeader><TableRow><TableHead className="pl-6">Ingredient</TableHead><TableHead className="text-right">Needed</TableHead><TableHead className="text-right">Usable stock</TableHead><TableHead className="pr-6">Status</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>Ingredient</TableHead><TableHead className="text-right">Required</TableHead><TableHead className="text-right">Available</TableHead><TableHead>Stock check</TableHead></TableRow></TableHeader>
               <TableBody>
                 {requirements.map((r) => (
-                  <TableRow key={r.ingredientId} className={r.shortfall > 0 ? "bg-red-50 hover:bg-red-50" : ""}>
-                    <TableCell className="pl-6">{r.name}</TableCell>
-                    <TableCell className="text-right tabular-nums">{qty(r.required, r.unit)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{qty(r.available, r.unit)}</TableCell>
-                    <TableCell className="pr-6">{r.shortfall > 0 ? <Indicator tone="bad">Short by {qty(r.shortfall, r.unit)}</Indicator> : <Indicator tone="good">Enough</Indicator>}</TableCell>
+                  <TableRow key={r.ingredientId}>
+                    <TableCell className="font-medium">{r.name}</TableCell>
+                    <TableCell className="text-right">{qty(r.required)} {r.unit}</TableCell>
+                    <TableCell className="text-right">{qty(r.available)} {r.unit}</TableCell>
+                    <TableCell><StatusBadge status={r.shortfall > 0 ? "Insufficient" : "Sufficient"} /></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
-          </Card>
-        ) : (
-          <Card className="gap-0 pb-0">
-            <CardHeader className="pb-4"><CardTitle>Ingredients used</CardTitle>{b.completedAt && <CardDescription>Completed {dateTime(b.completedAt)}</CardDescription>}</CardHeader>
-            <Table>
-              <TableHeader><TableRow><TableHead className="pl-6">Ingredient</TableHead><TableHead>From batch</TableHead><TableHead className="pr-6 text-right">Quantity used</TableHead></TableRow></TableHeader>
-              <TableBody>
-                {b.usage.map((u) => (
-                  <TableRow key={u.id}><TableCell className="pl-6">{u.ingredient.name}</TableCell><TableCell className="text-muted-foreground">{u.ingredientBatch?.batchNumber}</TableCell><TableCell className="pr-6 text-right tabular-nums">{qty(u.quantityUsed, u.ingredient.unit)}</TableCell></TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Card>
-        )}
-        {open && record && (
-          <div className="flex flex-col gap-6">
-            {b.status === "PLANNED" && (
-              <Card>
-                <CardHeader><CardTitle>Start production</CardTitle><CardDescription>Mark the batch as in progress when baking begins</CardDescription></CardHeader>
-                <CardContent>
-                  <ActionForm action={startBatch}>
-                    <input type="hidden" name="id" value={b.id} />
-                    <SubmitButton variant="outline">Start batch</SubmitButton>
-                  </ActionForm>
-                </CardContent>
-              </Card>
-            )}
-            <Card>
-              <CardHeader><CardTitle>Record output and finalise</CardTitle><CardDescription>Ingredient stock and product availability update when you finalise</CardDescription></CardHeader>
-              <CardContent><CompleteForm batchId={b.id} plannedQty={b.plannedQty} requirements={requirements} /></CardContent>
-            </Card>
           </div>
-        )}
-      </div>
+        </Section>
+      )}
+
+      {batch.status === "IN_PROGRESS" && canRecord && (
+        <Section title="Record output and finalise" description="Enter what was actually produced, what was damaged or wasted, and the ingredients used. Stock is updated when the batch is finalised.">
+          <ActionForm action={completeBatch} submitLabel="Finalise batch">
+            <input type="hidden" name="batchId" value={batch.id} />
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <FormField name="actualQty" label="Actual quantity produced (good units)"><Input id="actualQty" name="actualQty" type="number" min="0" step="1" defaultValue={batch.plannedQty} /></FormField>
+              <FormField name="wasteQty" label="Damaged or wasted (units)"><Input id="wasteQty" name="wasteQty" type="number" min="0" step="1" defaultValue={0} /></FormField>
+            </div>
+            <p className="text-sm font-medium">Ingredients used</p>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {requirements.map((r) => (
+                <FormField key={r.ingredientId} name={`usage_${r.ingredientId}`} label={`${r.name} (${r.unit})`} hint={`Available: ${qty(r.available)} ${r.unit}`}>
+                  <Input id={`usage_${r.ingredientId}`} name={`usage_${r.ingredientId}`} type="number" min="0" step="0.001" defaultValue={r.required} />
+                </FormField>
+              ))}
+            </div>
+          </ActionForm>
+        </Section>
+      )}
+
+      {batch.status === "COMPLETED" && (
+        <Section title="Ingredients used">
+          <Table>
+            <TableHeader><TableRow><TableHead>Ingredient</TableHead><TableHead className="text-right">Quantity used</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {batch.usage.map((u) => (
+                <TableRow key={u.id}><TableCell className="font-medium">{u.ingredient.name}</TableCell><TableCell className="text-right">{qty(u.quantity)} {u.ingredient.unit}</TableCell></TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
+      )}
     </>
   );
 }

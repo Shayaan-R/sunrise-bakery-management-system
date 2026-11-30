@@ -1,5 +1,5 @@
-// Sunrise Bakery Management System (SBMS) - database schema
-// Database: MySQL 8 (also tested on MariaDB 10.11)
+// Sunrise Bakery Management System (SBMS) - database design.
+// The 17 tables suggested by the case study, plus audit_logs and system_settings.
 
 generator client {
   provider = "prisma-client-js"
@@ -19,10 +19,11 @@ enum Role {
   CUSTOMER
 }
 
-enum ProductionStatus {
+enum BatchStatus {
   PLANNED
   IN_PROGRESS
   COMPLETED
+  CANCELLED
 }
 
 enum OrderStatus {
@@ -38,12 +39,6 @@ enum PaymentMethod {
   CASH
   CARD
   BANK_TRANSFER
-  OTHER
-}
-
-enum StockItemType {
-  INGREDIENT
-  PRODUCT
 }
 
 enum MovementType {
@@ -51,7 +46,7 @@ enum MovementType {
   PRODUCTION_USE
   PRODUCTION_OUTPUT
   SALE
-  ORDER_FULFILMENT
+  ORDER
   ORDER_RETURN
   WASTE
   ADJUSTMENT
@@ -61,30 +56,26 @@ model User {
   id           Int      @id @default(autoincrement())
   username     String   @unique @db.VarChar(50)
   fullName     String   @map("full_name") @db.VarChar(100)
-  email        String?  @unique @db.VarChar(120)
-  passwordHash String   @map("password_hash") @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(100)
   role         Role
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
 
-  customer           Customer?
-  deliveriesReceived IngredientDelivery[]
-  productionBatches  ProductionBatch[]
-  stockMovements     StockMovement[]
-  ordersCreated      CustomerOrder[]      @relation("OrderCreatedBy")
-  sales              Sale[]
-  auditLogs          AuditLog[]
-  settingsUpdated    SystemSetting[]
+  customer    Customer?
+  deliveries  IngredientDelivery[]
+  batches     ProductionBatch[]
+  movements   StockMovement[]
+  orders      CustomerOrder[]
+  sales       Sale[]
+  auditLogs   AuditLog[]
 
   @@map("users")
 }
 
 model ProductCategory {
-  id          Int       @id @default(autoincrement())
-  name        String    @unique @db.VarChar(60)
-  description String?   @db.VarChar(255)
-  products    Product[]
+  id       Int       @id @default(autoincrement())
+  name     String    @unique @db.VarChar(50)
+  products Product[]
 
   @@map("product_categories")
 }
@@ -94,36 +85,32 @@ model Product {
   code         String   @unique @db.VarChar(20)
   name         String   @db.VarChar(100)
   categoryId   Int      @map("category_id")
-  description  String?  @db.Text
+  description  String   @db.VarChar(500)
   sellingPrice Decimal  @map("selling_price") @db.Decimal(10, 2)
-  isActive     Boolean  @default(true) @map("is_active")
-  /// When true, finished-goods stock (stockQty) is tracked and checked on sale/order.
-  trackStock   Boolean  @default(true) @map("track_stock")
   stockQty     Int      @default(0) @map("stock_qty")
+  isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
 
-  category          ProductCategory   @relation(fields: [categoryId], references: [id])
-  recipes           Recipe[]
-  productionBatches ProductionBatch[]
-  orderItems        OrderItem[]
-  saleItems         SaleItem[]
-  stockMovements    StockMovement[]
+  category   ProductCategory   @relation(fields: [categoryId], references: [id])
+  recipes    Recipe[]
+  batches    ProductionBatch[]
+  orderItems OrderItem[]
+  saleItems  SaleItem[]
+  movements  StockMovement[]
 
-  @@index([categoryId])
   @@index([name])
+  @@index([categoryId, isActive])
   @@map("products")
 }
 
 model Supplier {
-  id            Int      @id @default(autoincrement())
-  name          String   @unique @db.VarChar(100)
-  contactPerson String?  @map("contact_person") @db.VarChar(100)
-  phone         String?  @db.VarChar(30)
-  email         String?  @db.VarChar(120)
-  address       String?  @db.VarChar(255)
-  isActive      Boolean  @default(true) @map("is_active")
-  createdAt     DateTime @default(now()) @map("created_at")
+  id            Int     @id @default(autoincrement())
+  name          String  @unique @db.VarChar(100)
+  contactPerson String? @map("contact_person") @db.VarChar(100)
+  phone         String  @db.VarChar(30)
+  email         String? @db.VarChar(100)
+  address       String? @db.VarChar(255)
+  isActive      Boolean @default(true) @map("is_active")
 
   ingredients Ingredient[]
   deliveries  IngredientDelivery[]
@@ -132,48 +119,45 @@ model Supplier {
 }
 
 model Ingredient {
-  id           Int      @id @default(autoincrement())
-  code         String   @unique @db.VarChar(20)
-  name         String   @unique @db.VarChar(100)
-  unit         String   @db.VarChar(20)
-  currentQty   Decimal  @default(0) @map("current_qty") @db.Decimal(12, 3)
-  reorderLevel Decimal  @default(0) @map("reorder_level") @db.Decimal(12, 3)
-  supplierId   Int?     @map("supplier_id")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id           Int     @id @default(autoincrement())
+  code         String  @unique @db.VarChar(20)
+  name         String  @db.VarChar(100)
+  unit         String  @db.VarChar(10)
+  currentQty   Decimal @default(0) @map("current_qty") @db.Decimal(12, 3)
+  reorderLevel Decimal @map("reorder_level") @db.Decimal(12, 3)
+  supplierId   Int?    @map("supplier_id")
 
-  supplier          Supplier?                   @relation(fields: [supplierId], references: [id])
-  batches           IngredientBatch[]
-  recipeIngredients RecipeIngredient[]
-  usage             ProductionIngredientUsage[]
-  stockMovements    StockMovement[]
+  supplier  Supplier?                   @relation(fields: [supplierId], references: [id])
+  batches   IngredientBatch[]
+  recipes   RecipeIngredient[]
+  usage     ProductionIngredientUsage[]
+  movements StockMovement[]
 
-  @@index([supplierId])
+  @@index([name])
   @@map("ingredients")
 }
 
 model IngredientDelivery {
   id           Int      @id @default(autoincrement())
-  reference    String   @unique @db.VarChar(40)
+  reference    String   @unique @db.VarChar(30)
   supplierId   Int      @map("supplier_id")
   deliveryDate DateTime @map("delivery_date") @db.Date
-  receivedById Int      @map("received_by")
+  receivedById Int      @map("received_by_id")
   createdAt    DateTime @default(now()) @map("created_at")
 
   supplier   Supplier          @relation(fields: [supplierId], references: [id])
   receivedBy User              @relation(fields: [receivedById], references: [id])
   batches    IngredientBatch[]
 
-  @@index([supplierId])
   @@index([deliveryDate])
   @@map("ingredient_deliveries")
 }
 
 model IngredientBatch {
   id                Int       @id @default(autoincrement())
-  batchNumber       String    @map("batch_number") @db.VarChar(40)
   ingredientId      Int       @map("ingredient_id")
   deliveryId        Int?      @map("delivery_id")
+  batchNumber       String    @map("batch_number") @db.VarChar(40)
   quantityReceived  Decimal   @map("quantity_received") @db.Decimal(12, 3)
   quantityRemaining Decimal   @map("quantity_remaining") @db.Decimal(12, 3)
   expiryDate        DateTime? @map("expiry_date") @db.Date
@@ -181,7 +165,6 @@ model IngredientBatch {
 
   ingredient Ingredient          @relation(fields: [ingredientId], references: [id])
   delivery   IngredientDelivery? @relation(fields: [deliveryId], references: [id])
-  usage      ProductionIngredientUsage[]
 
   @@unique([ingredientId, batchNumber])
   @@index([expiryDate])
@@ -192,16 +175,15 @@ model Recipe {
   id            Int      @id @default(autoincrement())
   productId     Int      @map("product_id")
   name          String   @db.VarChar(100)
-  /// Number of product units produced by one standard run of this recipe.
   standardYield Int      @map("standard_yield")
   isActive      Boolean  @default(true) @map("is_active")
   createdAt     DateTime @default(now()) @map("created_at")
 
-  product           Product            @relation(fields: [productId], references: [id])
-  ingredients       RecipeIngredient[]
-  productionBatches ProductionBatch[]
+  product     Product            @relation(fields: [productId], references: [id])
+  ingredients RecipeIngredient[]
+  batches     ProductionBatch[]
 
-  @@index([productId])
+  @@index([productId, isActive])
   @@map("recipes")
 }
 
@@ -209,7 +191,6 @@ model RecipeIngredient {
   id           Int     @id @default(autoincrement())
   recipeId     Int     @map("recipe_id")
   ingredientId Int     @map("ingredient_id")
-  /// Quantity of the ingredient (in the ingredient's unit) required for one standard yield.
   quantity     Decimal @db.Decimal(12, 3)
 
   recipe     Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
@@ -220,107 +201,100 @@ model RecipeIngredient {
 }
 
 model ProductionBatch {
-  id             Int              @id @default(autoincrement())
-  batchCode      String           @unique @map("batch_code") @db.VarChar(40)
-  productId      Int              @map("product_id")
-  recipeId       Int              @map("recipe_id")
-  plannedQty     Int              @map("planned_qty")
-  actualQty      Int?             @map("actual_qty")
-  wasteQty       Int              @default(0) @map("waste_qty")
-  productionDate DateTime         @map("production_date") @db.Date
-  responsibleId  Int              @map("responsible_id")
-  status         ProductionStatus @default(PLANNED)
-  createdAt      DateTime         @default(now()) @map("created_at")
-  completedAt    DateTime?        @map("completed_at")
+  id             Int         @id @default(autoincrement())
+  reference      String      @unique @db.VarChar(30)
+  productId      Int         @map("product_id")
+  recipeId       Int         @map("recipe_id")
+  plannedQty     Int         @map("planned_qty")
+  actualQty      Int?        @map("actual_qty")
+  wasteQty       Int         @default(0) @map("waste_qty")
+  productionDate DateTime    @map("production_date") @db.Date
+  staffId        Int         @map("staff_id")
+  status         BatchStatus @default(PLANNED)
+  completedAt    DateTime?   @map("completed_at")
+  createdAt      DateTime    @default(now()) @map("created_at")
 
-  product     Product                     @relation(fields: [productId], references: [id])
-  recipe      Recipe                      @relation(fields: [recipeId], references: [id])
-  responsible User                        @relation(fields: [responsibleId], references: [id])
-  usage       ProductionIngredientUsage[]
+  product Product                     @relation(fields: [productId], references: [id])
+  recipe  Recipe                      @relation(fields: [recipeId], references: [id])
+  staff   User                        @relation(fields: [staffId], references: [id])
+  usage   ProductionIngredientUsage[]
 
-  @@index([productionDate])
-  @@index([status])
+  @@index([productionDate, status])
   @@map("production_batches")
 }
 
 model ProductionIngredientUsage {
-  id                Int     @id @default(autoincrement())
-  productionBatchId Int     @map("production_batch_id")
-  ingredientId      Int     @map("ingredient_id")
-  ingredientBatchId Int?    @map("ingredient_batch_id")
-  quantityUsed      Decimal @map("quantity_used") @db.Decimal(12, 3)
+  id           Int     @id @default(autoincrement())
+  batchId      Int     @map("batch_id")
+  ingredientId Int     @map("ingredient_id")
+  quantity     Decimal @db.Decimal(12, 3)
 
-  productionBatch ProductionBatch  @relation(fields: [productionBatchId], references: [id], onDelete: Cascade)
-  ingredient      Ingredient       @relation(fields: [ingredientId], references: [id])
-  ingredientBatch IngredientBatch? @relation(fields: [ingredientBatchId], references: [id])
+  batch      ProductionBatch @relation(fields: [batchId], references: [id])
+  ingredient Ingredient      @relation(fields: [ingredientId], references: [id])
 
+  @@unique([batchId, ingredientId])
   @@map("production_ingredient_usage")
 }
 
 model StockMovement {
-  id           Int           @id @default(autoincrement())
-  itemType     StockItemType @map("item_type")
-  ingredientId Int?          @map("ingredient_id")
-  productId    Int?          @map("product_id")
-  movementType MovementType  @map("movement_type")
-  /// Signed quantity: positive adds stock, negative removes stock.
-  quantity     Decimal       @db.Decimal(12, 3)
-  balanceAfter Decimal       @map("balance_after") @db.Decimal(12, 3)
-  reference    String?       @db.VarChar(60)
-  reason       String?       @db.VarChar(255)
-  userId       Int           @map("user_id")
-  createdAt    DateTime      @default(now()) @map("created_at")
+  id           Int          @id @default(autoincrement())
+  ingredientId Int?         @map("ingredient_id")
+  productId    Int?         @map("product_id")
+  type         MovementType
+  quantity     Decimal      @db.Decimal(12, 3)
+  balanceAfter Decimal      @map("balance_after") @db.Decimal(12, 3)
+  reference    String       @db.VarChar(40)
+  reason       String?      @db.VarChar(255)
+  userId       Int          @map("user_id")
+  createdAt    DateTime     @default(now()) @map("created_at")
 
   ingredient Ingredient? @relation(fields: [ingredientId], references: [id])
   product    Product?    @relation(fields: [productId], references: [id])
   user       User        @relation(fields: [userId], references: [id])
 
-  @@index([ingredientId])
-  @@index([productId])
-  @@index([createdAt])
+  @@index([ingredientId, createdAt])
+  @@index([productId, createdAt])
+  @@index([type, createdAt])
   @@map("stock_movements")
 }
 
 model Customer {
-  id        Int      @id @default(autoincrement())
-  fullName  String   @map("full_name") @db.VarChar(100)
-  phone     String   @db.VarChar(30)
-  email     String?  @db.VarChar(120)
-  userId    Int?     @unique @map("user_id")
-  createdAt DateTime @default(now()) @map("created_at")
+  id     Int     @id @default(autoincrement())
+  name   String  @db.VarChar(100)
+  phone  String  @unique @db.VarChar(30)
+  email  String? @db.VarChar(100)
+  userId Int?    @unique @map("user_id")
 
   user   User?           @relation(fields: [userId], references: [id])
   orders CustomerOrder[]
 
-  @@index([phone])
   @@map("customers")
 }
 
 model CustomerOrder {
-  id                    Int         @id @default(autoincrement())
-  reference             String      @unique @db.VarChar(30)
-  customerId            Int         @map("customer_id")
-  orderDate             DateTime    @default(now()) @map("order_date")
-  collectionAt          DateTime    @map("collection_at")
-  totalCost             Decimal     @map("total_cost") @db.Decimal(10, 2)
-  status                OrderStatus @default(RECEIVED)
-  isSpecial             Boolean     @default(false) @map("is_special")
-  specialInstructions   String?     @map("special_instructions") @db.Text
-  cakeSize              String?     @map("cake_size") @db.VarChar(50)
-  flavour               String?     @db.VarChar(50)
-  designNotes           String?     @map("design_notes") @db.Text
-  collectionDetails     String?     @map("collection_details") @db.VarChar(255)
-  preparationConfirmed  Boolean     @default(false) @map("preparation_confirmed")
-  cancellationReason    String?     @map("cancellation_reason") @db.VarChar(255)
-  createdById           Int?        @map("created_by")
-  updatedAt             DateTime    @updatedAt @map("updated_at")
+  id                Int         @id @default(autoincrement())
+  reference         String      @unique @db.VarChar(30)
+  customerId        Int         @map("customer_id")
+  orderDate         DateTime    @default(now()) @map("order_date")
+  collectionAt      DateTime    @map("collection_at")
+  totalCost         Decimal     @map("total_cost") @db.Decimal(10, 2)
+  status            OrderStatus @default(RECEIVED)
+  isSpecial         Boolean     @default(false) @map("is_special")
+  cakeSize          String?     @map("cake_size") @db.VarChar(50)
+  flavour           String?     @db.VarChar(50)
+  designNotes       String?     @map("design_notes") @db.VarChar(1000)
+  instructions      String?     @db.VarChar(1000)
+  collectionDetails String?     @map("collection_details") @db.VarChar(255)
+  cancelReason      String?     @map("cancel_reason") @db.VarChar(255)
+  collectedAt       DateTime?   @map("collected_at")
+  createdById       Int         @map("created_by_id")
 
   customer  Customer    @relation(fields: [customerId], references: [id])
-  createdBy User?       @relation("OrderCreatedBy", fields: [createdById], references: [id])
+  createdBy User        @relation(fields: [createdById], references: [id])
   items     OrderItem[]
 
-  @@index([status])
-  @@index([collectionAt])
+  @@index([status, collectionAt])
+  @@index([customerId])
   @@map("customer_orders")
 }
 
@@ -330,10 +304,12 @@ model OrderItem {
   productId Int     @map("product_id")
   quantity  Int
   unitPrice Decimal @map("unit_price") @db.Decimal(10, 2)
+  prepared  Boolean @default(false)
 
-  order   CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order   CustomerOrder @relation(fields: [orderId], references: [id])
   product Product       @relation(fields: [productId], references: [id])
 
+  @@unique([orderId, productId])
   @@map("order_items")
 }
 
@@ -359,39 +335,32 @@ model SaleItem {
   quantity  Int
   unitPrice Decimal @map("unit_price") @db.Decimal(10, 2)
 
-  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  sale    Sale    @relation(fields: [saleId], references: [id])
   product Product @relation(fields: [productId], references: [id])
 
+  @@unique([saleId, productId])
   @@map("sale_items")
 }
 
 model AuditLog {
   id        Int      @id @default(autoincrement())
   userId    Int      @map("user_id")
-  action    String   @db.VarChar(50)
-  entity    String   @db.VarChar(50)
-  entityId  String?  @map("entity_id") @db.VarChar(40)
-  details   String?  @db.Text
+  action    String   @db.VarChar(40)
+  entity    String   @db.VarChar(40)
+  entityId  Int      @map("entity_id")
+  details   String   @db.VarChar(500)
   createdAt DateTime @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id])
 
-  @@index([createdAt])
-  @@index([entity])
+  @@index([entity, entityId])
+  @@index([action, createdAt])
   @@map("audit_logs")
 }
 
-/// Administrator-managed system settings (a single row with id = 1).
 model SystemSetting {
-  id                    Int      @id @default(1)
-  /// When false, customers cannot register, sign in or place orders online.
-  customerAccessEnabled Boolean  @default(true) @map("customer_access_enabled")
-  /// Batches expiring within this many days are shown as "near expiry".
-  nearExpiryDays        Int      @default(7) @map("near_expiry_days")
-  updatedById           Int?     @map("updated_by")
-  updatedAt             DateTime @updatedAt @map("updated_at")
-
-  updatedBy User? @relation(fields: [updatedById], references: [id])
+  key   String @id @db.VarChar(40)
+  value String @db.VarChar(100)
 
   @@map("system_settings")
 }

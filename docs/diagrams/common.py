@@ -1,1 +1,0 @@
-NAVY="#1F3A5F"; LIGHT="#D9EAF7"; FONT="Helvetica"

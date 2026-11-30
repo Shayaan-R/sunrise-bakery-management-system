@@ -1,0 +1,38 @@
+digraph activity_production {
+graph [fontname="Helvetica", fontsize=11, bgcolor="white", pad=0.3];
+ node [fontname="Helvetica", fontsize=10];
+ edge [fontname="Helvetica", fontsize=9];
+
+label="Production planning and batch recording"; labelloc=t; rankdir=TB; nodesep=0.45; ranksep=0.45; newrank=true;
+subgraph "cluster_Bakery Manager" { label="Bakery Manager"; style=solid; color="#888888";
+s [shape=circle, style=filled, fillcolor=black, width=0.22, label=""];
+plan [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Select product, target quantity,\ndate and responsible staff"];
+}
+subgraph "cluster_System" { label="System"; style=solid; color="#888888";
+est [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Estimate ingredient needs\nfrom the active recipe"];
+short [shape=diamond, style=filled, fillcolor="#FFFFFF", height=0.7, label="Enough usable\nstock?"];
+warn [shape=box, style="rounded,filled", fillcolor="#EDEDED", label="Show insufficient-stock warning\non the plan and the batch;\nstart is refused"];
+check [shape=diamond, style=filled, fillcolor="#FFFFFF", height=0.7, label="All ingredients\navailable?"];
+refuse [shape=box, style="rounded,filled", fillcolor="#EDEDED", label="Refuse finalisation,\nnothing is saved"];
+save [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="One transaction: take ingredients\n(earliest expiry first), save usage and waste,\nadd output to product stock,\nstatus Completed"];
+}
+subgraph "cluster_Production Staff" { label="Production Staff"; style=solid; color="#888888";
+view [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="View production plan"];
+start [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Start batch"];
+rec [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Enter actual quantity, waste\nand ingredients used"];
+e [shape=doublecircle, style=filled, fillcolor=black, width=0.18, label=""];
+}
+s -> plan [label=""];
+plan -> est [label=""];
+est -> short [label=""];
+short -> warn [label="no"];
+short -> view [label="yes"];
+warn -> view [label="after a delivery"];
+view -> start [label=""];
+start -> rec [label=""];
+rec -> check [label=""];
+check -> refuse [label="no"];
+refuse -> rec [label="correct"];
+check -> save [label="yes"];
+save -> e [label=""];
+}

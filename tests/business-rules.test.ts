@@ -1,0 +1,435 @@
+// Automated tests of the case-study business rules. They call the service classes directly and then
+// check the database, so each rule is proven on the server, not just in the user interface.
+// TC-01 to TC-06 are the six scenarios named in the report template.
+
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import bcrypt from "bcryptjs";
+import { prisma } from "@/lib/db";
+import { can, type Actor } from "@/lib/auth";
+import { addDays, isoDate, today } from "@/lib/utils";
+import { AdminService } from "@/services/AdminService";
+import { ProductService } from "@/services/ProductService";
+import { InventoryService } from "@/services/InventoryService";
+import { ProductionService } from "@/services/ProductionService";
+import { OrderService } from "@/services/OrderService";
+import { SalesService } from "@/services/SalesService";
+import { ReportService } from "@/services/ReportService";
+
+let admin: Actor, manager: Actor, baker: Actor, sales: Actor, inventory: Actor, customer: Actor;
+let categoryId: number, supplierId: number;
+const day = (offset: number) => isoDate(addDays(today(), offset));
+const future = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 16);
+let n = 0;
+
+async function ingredient(reorderLevel = 0) {
+  const code = `T-ING-${++n}`;
+  await InventoryService.saveIngredient(manager, { code, name: `Test ingredient ${n}`, unit: "kg", reorderLevel, supplierId });
+  return (await prisma.ingredient.findUniqueOrThrow({ where: { code } })).id;
+}
+const deliver = (ingredientId: number, quantity: number, expiryDate = day(60), deliveryDate = day(0)) =>
+  InventoryService.receiveDelivery(inventory, { supplierId, deliveryDate, lines: [{ ingredientId, batchNumber: `TB-${++n}`, quantity, expiryDate }] });
+async function product(sellingPrice = 10, stock = 0) {
+  const code = `T-PR-${++n}`;
+  await ProductService.saveProduct(manager, { code, name: `Test product ${n}`, categoryId, description: "Created by the automated tests", sellingPrice });
+  const id = (await prisma.product.findUniqueOrThrow({ where: { code } })).id;
+  if (stock) await prisma.$transaction((tx) => ProductService.changeStock(tx, manager, { productId: id, delta: stock, type: "PRODUCTION_OUTPUT", reference: "TEST" }));
+  return id;
+}
+const stockOf = async (id: number) => (await prisma.product.findUniqueOrThrow({ where: { id } })).stockQty;
+const qtyOf = async (id: number) => Number((await prisma.ingredient.findUniqueOrThrow({ where: { id } })).currentQty);
+const order = (actor: Actor, productId: number, quantity: number, extra: object = {}) =>
+  OrderService.createOrder(actor, { customerName: "Test Customer", customerPhone: "7000001", collectionAt: future(2), lines: [{ productId, quantity }], ...extra });
+
+beforeAll(async () => {
+  const user = async (username: string): Promise<Actor> => {
+    const u = await prisma.user.findUniqueOrThrow({ where: { username } });
+    return { id: u.id, role: u.role, name: u.fullName };
+  };
+  [admin, manager, baker, sales, inventory, customer] = await Promise.all(["admin", "manager", "baker", "sales", "inventory", "customer"].map(user));
+  categoryId = (await prisma.productCategory.findFirstOrThrow()).id;
+  supplierId = (await prisma.supplier.findFirstOrThrow()).id;
+});
+afterAll(() => prisma.$disconnect());
+
+describe("Scenarios required by the report template", () => {
+  test("TC-01 Insufficient ingredient stock during production: system warns and prevents finalisation", async () => {
+    const ing = await ingredient();
+    const prod = await product();
+    await ProductionService.saveRecipe(manager, { productId: prod, name: "Test recipe", standardYield: 10, lines: [{ ingredientId: ing, quantity: 5 }] });
+    await deliver(ing, 2);
+    const plan = await ProductionService.planBatch(manager, { productId: prod, plannedQty: 10, productionDate: day(0), staffId: baker.id });
+    expect(plan.warning).toMatch(/Insufficient stock: Test ingredient \d+ needs 5 kg, only 2 kg available/);
+    const batch = await prisma.productionBatch.findUniqueOrThrow({ where: { reference: plan.reference } });
+    await expect(ProductionService.startBatch(baker, batch.id)).rejects.toThrow(/Cannot start this batch/);
+
+    await deliver(ing, 3); // now exactly 5 kg, enough to start
+    await ProductionService.startBatch(baker, batch.id);
+    await expect(ProductionService.completeBatch(baker, { batchId: batch.id, actualQty: 10, wasteQty: 0, usage: [{ ingredientId: ing, quantity: 6 }] }))
+      .rejects.toThrow(/Cannot finalise this batch: Test ingredient \d+ needs 6 kg, only 5 kg available/);
+    expect((await prisma.productionBatch.findUniqueOrThrow({ where: { id: batch.id } })).status).toBe("IN_PROGRESS");
+    expect(await qtyOf(ing)).toBe(5);
+    expect(await stockOf(prod)).toBe(0);
+  });
+
+  test("TC-02 Ingredient reaches reorder level: low-stock warning is displayed", async () => {
+    const ing = await ingredient(10);
+    await deliver(ing, 12);
+    const isLow = async () => (await InventoryService.alerts()).lowStock.some((i) => i.id === ing);
+    expect(await isLow()).toBe(false);
+    await InventoryService.adjustStock(inventory, { ingredientId: ing, direction: "DECREASE", quantity: 2, reason: "Test: bring stock to reorder level" });
+    expect(await qtyOf(ing)).toBe(10);
+    expect(await isLow()).toBe(true); // reaches the reorder level
+    await InventoryService.adjustStock(inventory, { ingredientId: ing, direction: "DECREASE", quantity: 1, reason: "Test: below reorder level" });
+    expect(await isLow()).toBe(true); // falls below it
+  });
+
+  test("TC-03 Ready for Collection before preparation is confirmed: status change is prevented", async () => {
+    const prod = await product(20, 5);
+    const o = await order(sales, prod, 2);
+    await OrderService.changeStatus(sales, o.id, "CONFIRMED");
+    await OrderService.changeStatus(sales, o.id, "IN_PREPARATION");
+    await expect(OrderService.changeStatus(sales, o.id, "READY_FOR_COLLECTION")).rejects.toThrow(/Cannot mark Ready for Collection: 1 item\(s\) not confirmed as prepared/);
+    expect((await prisma.customerOrder.findUniqueOrThrow({ where: { id: o.id } })).status).toBe("IN_PREPARATION");
+
+    const item = await prisma.orderItem.findFirstOrThrow({ where: { orderId: o.id } });
+    await OrderService.setPrepared(baker, item.id, true);
+    await OrderService.changeStatus(sales, o.id, "READY_FOR_COLLECTION");
+    expect((await prisma.customerOrder.findUniqueOrThrow({ where: { id: o.id } })).status).toBe("READY_FOR_COLLECTION");
+    expect(await stockOf(prod)).toBe(3); // the prepared products are set aside
+  });
+
+  test("TC-04 Unauthorised user attempts a stock adjustment: access is denied", async () => {
+    const ing = await ingredient();
+    await deliver(ing, 8);
+    const audits = await prisma.auditLog.count({ where: { action: "STOCK_ADJUSTED" } });
+    for (const actor of [sales, baker, customer]) {
+      await expect(InventoryService.adjustStock(actor, { ingredientId: ing, direction: "DECREASE", quantity: 1, reason: "Should be refused" })).rejects.toThrow(/Access denied/);
+    }
+    expect(await qtyOf(ing)).toBe(8);
+    expect(await prisma.auditLog.count({ where: { action: "STOCK_ADJUSTED" } })).toBe(audits);
+  });
+
+  test("TC-05 Record counter sale: sale is saved and stock is updated", async () => {
+    const prod = await product(12.5, 10);
+    const sale = await SalesService.recordSale(sales, { paymentMethod: "CARD", lines: [{ productId: prod, quantity: 4 }] });
+    expect(Number(sale.total)).toBe(50); // 4 x current price 12.50
+    expect(sale.staffId).toBe(sales.id);
+    expect(sale.paymentMethod).toBe("CARD");
+    expect(Date.now() - sale.saleDate.getTime()).toBeLessThan(60000);
+    expect(await stockOf(prod)).toBe(6);
+    const move = await prisma.stockMovement.findFirstOrThrow({ where: { productId: prod, type: "SALE" } });
+    expect([Number(move.quantity), Number(move.balanceAfter), move.reference]).toEqual([-4, 6, sale.reference]);
+  });
+
+  test("TC-06 Expired and near-expiry ingredient batches: warning is displayed and expired stock is not used", async () => {
+    const ing = await ingredient();
+    await deliver(ing, 5, day(-1), day(-10)); // expired yesterday
+    await deliver(ing, 3, day(2)); // expires in 2 days: near expiry (warning period is 3 days)
+    await deliver(ing, 4, day(30)); // in date
+    const alerts = await InventoryService.alerts();
+    expect(alerts.expired.filter((b) => b.ingredientId === ing).map((b) => Number(b.quantityRemaining))).toEqual([5]);
+    expect(alerts.nearExpiry.filter((b) => b.ingredientId === ing).map((b) => Number(b.quantityRemaining))).toEqual([3]);
+    expect(InventoryService.expiryState(addDays(today(), -1), 3)).toBe("EXPIRED");
+    expect(InventoryService.expiryState(addDays(today(), 3), 3)).toBe("NEAR");
+    expect(InventoryService.expiryState(addDays(today(), 4), 3)).toBe("OK");
+    expect(await InventoryService.usable(prisma, ing)).toBe(7); // the expired 5 kg does not count
+    await prisma.$transaction((tx) => InventoryService.consume(tx, baker, { ingredientId: ing, quantity: 6, type: "PRODUCTION_USE", reference: "TEST" }));
+    const left = (await prisma.ingredientBatch.findMany({ where: { ingredientId: ing }, orderBy: { expiryDate: "asc" } })).map((b) => Number(b.quantityRemaining));
+    expect(left).toEqual([5, 0, 1]); // earliest expiry used first, expired batch untouched
+  });
+});
+
+describe("Product catalogue", () => {
+  test("TC-07 Negative or zero selling price is rejected", async () => {
+    for (const sellingPrice of [-5, 0]) {
+      await expect(ProductService.saveProduct(manager, { code: "T-NEG", name: "Bad price", categoryId, description: "x", sellingPrice })).rejects.toThrow(/Selling price must be greater than zero/);
+    }
+    expect(await prisma.product.count({ where: { code: "T-NEG" } })).toBe(0);
+  });
+
+  test("TC-08 Duplicate product code is rejected", async () => {
+    await expect(ProductService.saveProduct(manager, { code: "BR-001", name: "Copy", categoryId, description: "x", sellingPrice: 5 })).rejects.toThrow(/BR-001 is already used/);
+    await expect(prisma.product.create({ data: { code: "BR-001", name: "Copy", categoryId, description: "x", sellingPrice: 5 } })).rejects.toThrow(); // unique constraint in the database
+  });
+
+  test("TC-09 Price change is restricted to authorised users and recorded in the audit log", async () => {
+    const id = await product(10);
+    const p = await prisma.product.findUniqueOrThrow({ where: { id } });
+    const input = { id, code: p.code, name: p.name, categoryId, description: p.description };
+    await expect(ProductService.saveProduct(sales, { ...input, sellingPrice: 1 })).rejects.toThrow(/Access denied/);
+    await ProductService.saveProduct(manager, { ...input, sellingPrice: 12 });
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { action: "PRICE_CHANGED", entityId: id } });
+    expect(log.userId).toBe(manager.id);
+    expect(log.details).toContain("MVR 10.00 to MVR 12.00");
+    expect(log.createdAt).toBeInstanceOf(Date);
+  });
+
+  test("TC-10 A deactivated product cannot be sold, ordered or planned", async () => {
+    const id = await product(10, 5);
+    await ProductService.setActive(manager, id, false);
+    await expect(SalesService.recordSale(sales, { paymentMethod: "CASH", lines: [{ productId: id, quantity: 1 }] })).rejects.toThrow(/not available for sale/);
+    await expect(order(sales, id, 1)).rejects.toThrow(/no longer available/);
+    await expect(ProductionService.planBatch(manager, { productId: id, plannedQty: 5, productionDate: day(0), staffId: baker.id })).rejects.toThrow(/active product/);
+    expect(ProductService.availability({ isActive: false, stockQty: 5 })).toBe("Inactive");
+  });
+});
+
+describe("Ingredients, suppliers and stock", () => {
+  test("TC-11 Receiving a delivery creates a batch, increases stock and records a movement", async () => {
+    const ing = await ingredient();
+    const reference = await deliver(ing, 25.5, day(90));
+    expect(await qtyOf(ing)).toBe(25.5);
+    const batch = await prisma.ingredientBatch.findFirstOrThrow({ where: { ingredientId: ing }, include: { delivery: true } });
+    expect([Number(batch.quantityReceived), Number(batch.quantityRemaining), isoDate(batch.expiryDate!), batch.delivery!.reference]).toEqual([25.5, 25.5, day(90), reference]);
+    const move = await prisma.stockMovement.findFirstOrThrow({ where: { ingredientId: ing } });
+    expect([move.type, Number(move.quantity), Number(move.balanceAfter), move.userId]).toEqual(["DELIVERY", 25.5, 25.5, inventory.id]);
+  });
+
+  test("TC-12 Invalid deliveries are rejected: zero quantity, impossible dates, duplicate batch number", async () => {
+    const ing = await ingredient();
+    const line = { ingredientId: ing, batchNumber: "TB-DUP", quantity: 5, expiryDate: day(30) };
+    const send = (deliveryDate: string, l: object) => InventoryService.receiveDelivery(inventory, { supplierId, deliveryDate, lines: [l] });
+    await expect(send(day(0), { ...line, quantity: 0 })).rejects.toThrow(/greater than zero/);
+    await expect(send(day(0), { ...line, quantity: -3 })).rejects.toThrow(/greater than zero/);
+    await expect(send(day(1), line)).rejects.toThrow(/cannot be in the future/);
+    await expect(send(day(0), { ...line, expiryDate: day(-2) })).rejects.toThrow(/expiry date must be after the delivery date/);
+    await expect(InventoryService.receiveDelivery(inventory, { supplierId, deliveryDate: day(0), lines: [] })).rejects.toThrow(/at least one ingredient/);
+    await send(day(0), line);
+    await expect(send(day(0), line)).rejects.toThrow(/already exists/);
+    expect(await qtyOf(ing)).toBe(5);
+  });
+
+  test("TC-13 An authorised stock adjustment is recorded with user, time and reason, and cannot remove more than is in stock", async () => {
+    const ing = await ingredient();
+    await deliver(ing, 10);
+    await InventoryService.adjustStock(inventory, { ingredientId: ing, direction: "WASTE", quantity: 2.5, reason: "Bag split in storage" });
+    expect(await qtyOf(ing)).toBe(7.5);
+    const move = await prisma.stockMovement.findFirstOrThrow({ where: { ingredientId: ing, type: "WASTE" } });
+    expect([Number(move.quantity), Number(move.balanceAfter), move.reason, move.userId]).toEqual([-2.5, 7.5, "Bag split in storage", inventory.id]);
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { action: "STOCK_ADJUSTED", entityId: ing } });
+    expect(log.userId).toBe(inventory.id);
+    expect(log.details).toContain("Bag split in storage");
+    await expect(InventoryService.adjustStock(inventory, { ingredientId: ing, direction: "DECREASE", quantity: 99, reason: "Too much to remove" })).rejects.toThrow(/Not enough/);
+    await expect(InventoryService.adjustStock(inventory, { ingredientId: ing, direction: "DECREASE", quantity: 1, reason: "" })).rejects.toThrow(/reason/);
+    expect(await qtyOf(ing)).toBe(7.5);
+  });
+});
+
+describe("Production", () => {
+  let ingA: number, ingB: number, prod: number, batchId: number;
+
+  test("TC-14 A recipe estimates the ingredients for a planned batch", async () => {
+    ingA = await ingredient();
+    ingB = await ingredient();
+    prod = await product();
+    await deliver(ingA, 20);
+    await deliver(ingB, 1);
+    await ProductionService.saveRecipe(manager, { productId: prod, name: "Two-ingredient recipe", standardYield: 20, lines: [{ ingredientId: ingA, quantity: 10 }, { ingredientId: ingB, quantity: 0.4 }] });
+    const recipe = await prisma.recipe.findFirstOrThrow({ where: { productId: prod, isActive: true } });
+    const estimate = await ProductionService.estimate(prisma, recipe.id, 30); // 1.5 times the standard yield
+    expect(estimate.map((r) => [r.required, r.available, r.shortfall])).toEqual([[15, 20, 0], [0.6, 1, 0]]);
+    const short = await ProductionService.estimate(prisma, recipe.id, 60);
+    expect(short.map((r) => r.shortfall)).toEqual([10, 0.2]);
+  });
+
+  test("TC-15 A failed finalisation leaves no partial update", async () => {
+    const plan = await ProductionService.planBatch(manager, { productId: prod, plannedQty: 30, productionDate: day(0), staffId: baker.id });
+    batchId = (await prisma.productionBatch.findUniqueOrThrow({ where: { reference: plan.reference } })).id;
+    await ProductionService.startBatch(baker, batchId);
+    // The first ingredient is available but the second is not, so nothing at all may be saved.
+    await expect(ProductionService.completeBatch(baker, { batchId, actualQty: 30, wasteQty: 0, usage: [{ ingredientId: ingA, quantity: 15 }, { ingredientId: ingB, quantity: 1.5 }] })).rejects.toThrow(/Cannot finalise/);
+    expect([await qtyOf(ingA), await qtyOf(ingB), await stockOf(prod)]).toEqual([20, 1, 0]);
+    expect(await prisma.productionIngredientUsage.count({ where: { batchId } })).toBe(0);
+    expect(await prisma.stockMovement.count({ where: { reference: plan.reference } })).toBe(0);
+  });
+
+  test("TC-16 Finalising a batch records output, waste and usage, and updates ingredient and product stock", async () => {
+    await expect(ProductionService.completeBatch(baker, { batchId, actualQty: -1, wasteQty: 0, usage: [{ ingredientId: ingA, quantity: 15 }, { ingredientId: ingB, quantity: 0.6 }] })).rejects.toThrow(/cannot be negative/);
+    await ProductionService.completeBatch(baker, { batchId, actualQty: 27, wasteQty: 3, usage: [{ ingredientId: ingA, quantity: 15.5 }, { ingredientId: ingB, quantity: 0.6 }] });
+    const batch = await prisma.productionBatch.findUniqueOrThrow({ where: { id: batchId }, include: { usage: true } });
+    expect([batch.status, batch.plannedQty, batch.actualQty, batch.wasteQty, batch.staffId]).toEqual(["COMPLETED", 30, 27, 3, baker.id]);
+    expect(batch.usage.map((u) => Number(u.quantity)).sort()).toEqual([0.6, 15.5]);
+    expect([await qtyOf(ingA), await qtyOf(ingB), await stockOf(prod)]).toEqual([4.5, 0.4, 27]);
+    const report = await ReportService.wastage({ from: day(0), to: day(0) });
+    expect(report.products.find((p) => p.name.startsWith("Test product") && p.waste === 3)).toMatchObject({ planned: 30, actual: 27, waste: 3 });
+    await expect(ProductionService.completeBatch(baker, { batchId, actualQty: 1, wasteQty: 0, usage: [] })).rejects.toThrow(/Start the batch/); // cannot be finalised twice
+  });
+
+  test("TC-17 Production staff cannot plan batches or change recipes; impossible plan values are rejected", async () => {
+    await expect(ProductionService.planBatch(baker, { productId: prod, plannedQty: 5, productionDate: day(0), staffId: baker.id })).rejects.toThrow(/Access denied/);
+    await expect(ProductionService.saveRecipe(baker, { productId: prod, name: "x", standardYield: 1, lines: [] })).rejects.toThrow(/Access denied/);
+    await expect(ProductionService.planBatch(manager, { productId: prod, plannedQty: 0, productionDate: day(0), staffId: baker.id })).rejects.toThrow(/at least 1/);
+    await expect(ProductionService.planBatch(manager, { productId: prod, plannedQty: 5, productionDate: day(-1), staffId: baker.id })).rejects.toThrow(/cannot be in the past/);
+  });
+});
+
+describe("Customer orders", () => {
+  test("TC-18 An order gets a unique reference and a total calculated from current prices", async () => {
+    const a = await product(15.5, 20);
+    const b = await product(40, 20);
+    const input = { customerName: "Test Customer", customerPhone: "7000002", collectionAt: future(3), lines: [{ productId: a, quantity: 4 }, { productId: b, quantity: 1 }], totalCost: 1 };
+    const first = await OrderService.createOrder(sales, input);
+    const second = await OrderService.createOrder(sales, input);
+    expect(first.reference).toMatch(/^ORD-\d{8}-\d{4}$/);
+    expect(second.reference).not.toBe(first.reference);
+    expect(Number(first.totalCost)).toBe(102); // 4 x 15.50 + 1 x 40.00; the total sent by the browser is ignored
+    expect(first.status).toBe("RECEIVED");
+    expect(first.collectionAt.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  test("TC-19 Incomplete or impossible orders are rejected", async () => {
+    const p = await product(10, 5);
+    const base = { customerName: "Test Customer", customerPhone: "7000003", collectionAt: future(2), lines: [{ productId: p, quantity: 1 }] };
+    const before = await prisma.customerOrder.count();
+    await expect(OrderService.createOrder(sales, { ...base, lines: [] })).rejects.toThrow(/at least one item/);
+    await expect(OrderService.createOrder(sales, { ...base, lines: [{ productId: p, quantity: 0 }] })).rejects.toThrow(/at least 1/);
+    await expect(OrderService.createOrder(sales, { ...base, collectionAt: future(-1) })).rejects.toThrow(/must be in the future/);
+    await expect(OrderService.createOrder(sales, { ...base, collectionAt: "" })).rejects.toThrow(/collection date and time/);
+    await expect(OrderService.createOrder(sales, { ...base, customerName: "" })).rejects.toThrow(/customer's name/);
+    await expect(OrderService.createOrder(sales, { ...base, isSpecial: "on", cakeSize: "1 kg" })).rejects.toThrow(/size, flavour and design notes/);
+    expect(await prisma.customerOrder.count()).toBe(before);
+    const special = await OrderService.createOrder(sales, { ...base, isSpecial: "on", cakeSize: "1 kg", flavour: "Vanilla", designNotes: "Blue icing", instructions: "No nuts", collectionDetails: "Collected by a relative" });
+    expect(special).toMatchObject({ isSpecial: true, cakeSize: "1 kg", flavour: "Vanilla", designNotes: "Blue icing", instructions: "No nuts", collectionDetails: "Collected by a relative" });
+  });
+
+  test("TC-20 Order status can only follow the allowed sequence", async () => {
+    const p = await product(10, 5);
+    const o = await order(sales, p, 1);
+    await expect(OrderService.changeStatus(sales, o.id, "COLLECTED")).rejects.toThrow(/cannot be changed to Collected/);
+    await expect(OrderService.changeStatus(sales, o.id, "READY_FOR_COLLECTION")).rejects.toThrow(/cannot be changed/);
+    await expect(OrderService.changeStatus(inventory, o.id, "CONFIRMED")).rejects.toThrow(/Access denied/);
+    for (const status of ["CONFIRMED", "IN_PREPARATION"] as const) await OrderService.changeStatus(sales, o.id, status);
+    const item = await prisma.orderItem.findFirstOrThrow({ where: { orderId: o.id } });
+    await OrderService.setPrepared(sales, item.id, true);
+    await OrderService.changeStatus(sales, o.id, "READY_FOR_COLLECTION");
+    await OrderService.changeStatus(sales, o.id, "COLLECTED");
+    const done = await prisma.customerOrder.findUniqueOrThrow({ where: { id: o.id } });
+    expect(done.status).toBe("COLLECTED");
+    expect(done.collectedAt).toBeInstanceOf(Date);
+    await expect(OrderService.changeStatus(sales, o.id, "CONFIRMED")).rejects.toThrow(/cannot be changed/); // Collected is final
+    expect(await prisma.auditLog.count({ where: { entity: "CustomerOrder", entityId: o.id } })).toBe(5); // created + 4 changes kept as history
+  });
+
+  test("TC-21 Only the manager or administrator can cancel an order; the cancellation is audited and stock is returned", async () => {
+    const p = await product(10, 5);
+    const o = await order(sales, p, 2);
+    await expect(OrderService.cancel(sales, o.id, "Customer changed their mind")).rejects.toThrow(/Access denied/);
+    await expect(OrderService.cancel(manager, o.id, "")).rejects.toThrow(/reason/);
+    for (const status of ["CONFIRMED", "IN_PREPARATION"] as const) await OrderService.changeStatus(sales, o.id, status);
+    const item = await prisma.orderItem.findFirstOrThrow({ where: { orderId: o.id } });
+    await OrderService.setPrepared(sales, item.id, true);
+    await OrderService.changeStatus(sales, o.id, "READY_FOR_COLLECTION");
+    expect(await stockOf(p)).toBe(3);
+    await OrderService.cancel(manager, o.id, "Customer changed their mind");
+    const cancelled = await prisma.customerOrder.findUniqueOrThrow({ where: { id: o.id } });
+    expect([cancelled.status, cancelled.cancelReason]).toEqual(["CANCELLED", "Customer changed their mind"]);
+    expect(await stockOf(p)).toBe(5); // the products set aside go back into stock
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { action: "ORDER_CANCELLED", entityId: o.id } });
+    expect(log.userId).toBe(manager.id);
+    expect(log.details).toContain("Customer changed their mind");
+    await expect(OrderService.cancel(manager, o.id, "Cancel it again")).rejects.toThrow(/cannot be cancelled/);
+  });
+});
+
+describe("Counter sales", () => {
+  test("TC-22 A sale for more than the stock available is refused and nothing is saved", async () => {
+    const a = await product(10, 5);
+    const b = await product(10, 1);
+    const before = await prisma.sale.count();
+    await expect(SalesService.recordSale(sales, { paymentMethod: "CASH", lines: [{ productId: a, quantity: 2 }, { productId: b, quantity: 3 }] })).rejects.toThrow(/Not enough Test product \d+ in stock: 3 needed, 1 available/);
+    expect(await prisma.sale.count()).toBe(before);
+    expect([await stockOf(a), await stockOf(b)]).toEqual([5, 1]); // the first line was rolled back with the second
+    await expect(SalesService.recordSale(sales, { paymentMethod: "CASH", lines: [] })).rejects.toThrow(/at least one product/);
+    await expect(SalesService.recordSale(sales, { paymentMethod: "CHEQUE", lines: [{ productId: a, quantity: 1 }] })).rejects.toThrow(/payment method/);
+    await expect(SalesService.recordSale(inventory, { paymentMethod: "CASH", lines: [{ productId: a, quantity: 1 }] })).rejects.toThrow(/Access denied/);
+  });
+});
+
+describe("Security and access control", () => {
+  test("TC-23 Passwords are stored as bcrypt hashes and sign-in checks them", async () => {
+    await AdminService.saveUser(admin, { username: "t.staff", fullName: "Test Staff", role: "SALES", password: "Secret#2026", isActive: "true" });
+    const user = await prisma.user.findUniqueOrThrow({ where: { username: "t.staff" } });
+    expect(user.passwordHash).toMatch(/^\$2[aby]\$10\$/);
+    expect(user.passwordHash).not.toContain("Secret#2026");
+    expect(await bcrypt.compare("Secret#2026", user.passwordHash)).toBe(true);
+    expect((await AdminService.login({ username: "t.staff", password: "Secret#2026" })).role).toBe("SALES");
+    await expect(AdminService.login({ username: "t.staff", password: "wrong-password" })).rejects.toThrow(/Incorrect username or password/);
+    await expect(AdminService.login({ username: "nobody", password: "Secret#2026" })).rejects.toThrow(/Incorrect username or password/);
+    await expect(AdminService.saveUser(admin, { username: "t.short", fullName: "Short Password", role: "SALES", password: "abc", isActive: "true" })).rejects.toThrow(/at least 8 characters/);
+    await AdminService.saveUser(admin, { id: user.id, username: "t.staff", fullName: "Test Staff", role: "SALES", password: "", isActive: "false" });
+    await expect(AdminService.login({ username: "t.staff", password: "Secret#2026" })).rejects.toThrow(/deactivated/);
+  });
+
+  test("TC-24 Each role has only the permissions the case study gives it", () => {
+    const allowed = (permission: Parameters<typeof can>[1]) => (["ADMIN", "MANAGER", "PRODUCTION", "SALES", "INVENTORY", "CUSTOMER"] as const).filter((r) => can(r, permission));
+    expect(allowed("admin.manage")).toEqual(["ADMIN"]);
+    expect(allowed("reports.view")).toEqual(["ADMIN", "MANAGER"]);
+    expect(allowed("products.changePrice")).toEqual(["ADMIN", "MANAGER"]);
+    expect(allowed("stock.adjust")).toEqual(["ADMIN", "MANAGER", "INVENTORY"]);
+    expect(allowed("deliveries.receive")).toEqual(["ADMIN", "MANAGER", "INVENTORY"]);
+    expect(allowed("production.plan")).toEqual(["ADMIN", "MANAGER"]);
+    expect(allowed("production.record")).toEqual(["ADMIN", "MANAGER", "PRODUCTION"]);
+    expect(allowed("orders.cancel")).toEqual(["ADMIN", "MANAGER"]);
+    expect(allowed("sales.record")).toEqual(["ADMIN", "MANAGER", "SALES"]);
+    expect(allowed("shop.use")).toEqual(["CUSTOMER"]);
+  });
+
+  test("TC-25 Only the administrator manages user accounts and settings", async () => {
+    await expect(AdminService.saveUser(manager, { username: "t.other", fullName: "Other", role: "ADMIN", password: "Secret#2026", isActive: "true" })).rejects.toThrow(/Access denied/);
+    await expect(AdminService.saveSettings(manager, { customerAccess: "true", nearExpiryDays: 5 })).rejects.toThrow(/Access denied/);
+    await expect(AdminService.saveUser(admin, { username: "admin", fullName: "Duplicate", role: "SALES", password: "Secret#2026", isActive: "true" })).rejects.toThrow(/already taken/);
+    await expect(AdminService.saveSettings(admin, { customerAccess: "true", nearExpiryDays: 0 })).rejects.toThrow(/at least 1 day/);
+  });
+
+  test("TC-26 Customer access can be switched off and on by the administrator", async () => {
+    const p = await product(10, 5);
+    const lines = [{ productId: p, quantity: 1 }];
+    const own = await OrderService.createOrder(customer, { collectionAt: future(2), lines });
+    expect((await prisma.customer.findUniqueOrThrow({ where: { id: own.customerId } })).userId).toBe(customer.id); // the order belongs to the signed-in customer
+    await expect(OrderService.changeStatus(customer, own.id, "CONFIRMED")).rejects.toThrow(/Access denied/);
+
+    await AdminService.saveSettings(admin, { customerAccess: "false", nearExpiryDays: 3 });
+    await expect(AdminService.login({ username: "customer", password: "Bakery@123" })).rejects.toThrow(/switched off/);
+    await expect(OrderService.createOrder(customer, { collectionAt: future(2), lines })).rejects.toThrow(/currently unavailable/);
+    await expect(AdminService.registerCustomer({ fullName: "New Customer", phone: "7111222", username: "new.customer", password: "Secret#2026" })).rejects.toThrow(/switched off/);
+
+    await AdminService.saveSettings(admin, { customerAccess: "true", nearExpiryDays: 3 });
+    const registered = await AdminService.registerCustomer({ fullName: "New Customer", phone: "7111222", username: "new.customer", password: "Secret#2026" });
+    expect(registered.role).toBe("CUSTOMER");
+    expect(await prisma.auditLog.count({ where: { action: "SETTINGS_CHANGED", userId: admin.id } })).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("Reports and data integrity", () => {
+  test("TC-27 Sales reports add up counter sales and collected orders, with category filtering", async () => {
+    const range = { from: day(0), to: day(0) };
+    const before = (await ReportService.sales(range, "day"))[0]?.total ?? 0;
+    const p = await product(30, 10);
+    await SalesService.recordSale(sales, { paymentMethod: "CASH", lines: [{ productId: p, quantity: 2 }] });
+    const after = (await ReportService.sales(range, "day"))[0];
+    expect(Math.round((after.total - before) * 100) / 100).toBe(60);
+    const best = await ReportService.bestSellers(range);
+    expect(best.find((b) => b.units === 2 && b.revenue === 60)).toBeTruthy();
+    const otherCategory = (await prisma.productCategory.findMany())[1].id;
+    expect((await ReportService.bestSellers({ ...range, categoryId: otherCategory })).some((b) => b.name.startsWith("Test product"))).toBe(false);
+    expect((await ReportService.pendingOrders(range)).every((o) => !["COLLECTED", "CANCELLED"].includes(o.status))).toBe(true);
+    expect((await ReportService.stockLevels({ ...range, status: "LOW" })).every((i) => i.low)).toBe(true);
+  });
+
+  test("TC-28 Every stock balance agrees with its batches and its movement history", async () => {
+    for (const ing of await prisma.ingredient.findMany({ include: { batches: true } })) {
+      const inBatches = ing.batches.reduce((s, b) => s + Number(b.quantityRemaining), 0);
+      const moved = await prisma.stockMovement.aggregate({ where: { ingredientId: ing.id }, _sum: { quantity: true } });
+      const last = await prisma.stockMovement.findFirst({ where: { ingredientId: ing.id }, orderBy: { id: "desc" } });
+      expect(Math.abs(inBatches - Number(ing.currentQty)), ing.name).toBeLessThan(0.001);
+      expect(Math.abs(Number(moved._sum.quantity ?? 0) - Number(ing.currentQty)), ing.name).toBeLessThan(0.001);
+      if (last) expect(Number(last.balanceAfter), ing.name).toBe(Number(ing.currentQty));
+      expect(Number(ing.currentQty)).toBeGreaterThanOrEqual(0);
+    }
+    for (const p of await prisma.product.findMany()) {
+      const moved = await prisma.stockMovement.aggregate({ where: { productId: p.id }, _sum: { quantity: true } });
+      expect(Number(moved._sum.quantity ?? 0), p.name).toBe(p.stockQty);
+      expect(p.stockQty).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
