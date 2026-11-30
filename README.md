@@ -33,7 +33,7 @@ npm run setup
 npm run dev
 ```
 
-**Already set up an older version?** The database design changed, so rebuild it once with `npm run db:reset`. This deletes all data in the `sbms` database and loads the sample data again.
+**Already set up an older version?** The database design changed, so rebuild it once with `npm run db:reset`. This deletes all data in the `sbms` database, creates the tables again and loads the sample data.
 
 To go back to the sample data at any time, run `npm run db:seed`.
 
@@ -70,7 +70,7 @@ Each feature comes from the case study. `docs/case-study-checklist.md` maps ever
 
 ```
 prisma/
-  schema.prisma          database design (18 tables)
+  schema.prisma          database design (19 tables)
   migrations/            SQL that creates the tables
   seed.ts                sample data
 src/
