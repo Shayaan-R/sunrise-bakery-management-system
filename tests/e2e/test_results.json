@@ -1,0 +1,380 @@
+[
+ {
+  "id": "TC-01",
+  "area": "Authentication",
+  "description": "Log in with valid credentials",
+  "data": "manager / Bakery@123",
+  "expected": "Redirected to the dashboard",
+  "actual": "Landed on /dashboard",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-02",
+  "area": "Authentication",
+  "description": "Log in with a wrong password",
+  "data": "manager / wrongpass",
+  "expected": "Error 'Incorrect username or password', no session",
+  "actual": "Incorrect username or password.",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-03",
+  "area": "Access control",
+  "description": "Open a protected page without logging in",
+  "data": "GET /dashboard",
+  "expected": "Redirected to the login page",
+  "actual": "Redirected to /login",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-04",
+  "area": "Access control",
+  "description": "Sales staff opens the manager reports page",
+  "data": "sales \u2192 /reports",
+  "expected": "Access denied page shown",
+  "actual": "Shown /denied",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-05",
+  "area": "Access control",
+  "description": "Sales staff tries to add a product (price control)",
+  "data": "sales \u2192 /products/new",
+  "expected": "Access denied",
+  "actual": "Shown /denied",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-06",
+  "area": "Security",
+  "description": "Passwords are stored hashed, not in plain text",
+  "data": "users.password_hash for 'manager'",
+  "expected": "bcrypt hash ($2\u2026), password text not present",
+  "actual": "Stored value begins '$2b$10$\u2026' (60 chars)",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-07",
+  "area": "Validation",
+  "description": "Add product with a negative price",
+  "data": "price = -5",
+  "expected": "Rejected: price must be greater than zero",
+  "actual": "Selling price must be greater than zero.",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-08",
+  "area": "Data integrity",
+  "description": "Add product with an existing product code",
+  "data": "code = BR-001",
+  "expected": "Rejected: code already in use (unique constraint)",
+  "actual": "That code is already in use. Please enter a unique value.",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-09",
+  "area": "Products",
+  "description": "Add a valid product",
+  "data": "BR-010 Seeded Rye Loaf, MVR 36.50",
+  "expected": "Saved and listed in catalogue",
+  "actual": "Product added to the catalogue.",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-10",
+  "area": "Auditability",
+  "description": "Manager changes a product price",
+  "data": "Butter Croissant 18.00 \u2192 19.00",
+  "expected": "Price saved; audit entry with user, time, old and new price",
+  "actual": "Product updated. Audit: {\"code\":\"PS-001\",\"from\":\"18.00\",\"to\":\"19.00\"}",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-11",
+  "area": "Performance",
+  "description": "Search products by name",
+  "data": "q = 'loaf'",
+  "expected": "Matching products shown in under 2 s",
+  "actual": "3 results in 0.68 s",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-12",
+  "area": "Products",
+  "description": "Deactivated product is hidden from sales",
+  "data": "Deactivate PS-001, open counter sale",
+  "expected": "Product not offered for sale",
+  "actual": "Product deactivated. It will no longer appear for sale. Croissant buttons on sale screen: 0",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-13",
+  "area": "Stock alerts",
+  "description": "Low-stock warning for ingredients at or below reorder level",
+  "data": "Dry Yeast 1.5 kg (reorder 2), Garlic Butter 2 kg (reorder 2)",
+  "expected": "Warning lists both ingredients",
+  "actual": "Warning banner shows: 3 ingredients at or below reorder level Dry Yeast, Cocoa Powder, Garlic Butter",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-14",
+  "area": "Expiry tracking",
+  "description": "Near-expiry and expired batches are listed",
+  "data": "Milk batch expired; cream cheese expires in 4 days",
+  "expected": "Both shown with Expired / days-left status",
+  "actual": "5 batches listed incl. expired Fresh Milk and Cream Cheese",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-15",
+  "area": "Validation",
+  "description": "Delivery with expiry date before delivery date",
+  "data": "expiry 2026-11-28, delivered 2026-11-29",
+  "expected": "Rejected with clear message; no stock change",
+  "actual": "Batch YST-TEST-1: expiry date cannot be before the delivery date.",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-16",
+  "area": "Deliveries",
+  "description": "Record a valid delivery",
+  "data": "Dry Yeast 4 kg, batch YST-TEST-1",
+  "expected": "Stock increases by 4 kg; batch and DELIVERY movement recorded",
+  "actual": "Stock 1.500 \u2192 5.500 kg, movement DELIVERY",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-17",
+  "area": "Validation",
+  "description": "Stock adjustment without a reason",
+  "data": "remove 0.5 kg, reason blank",
+  "expected": "Rejected: reason required",
+  "actual": "Give a clear reason for the adjustment (at least 5 characters).",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-18",
+  "area": "Auditability",
+  "description": "Authorised stock adjustment is audited",
+  "data": "remove 0.5 kg, reason given",
+  "expected": "Stock reduced; audit log shows user, change and reason",
+  "actual": "manager | {\"change\":-0.5,\"reason\":\"Spilled during weighing\",\"reference\":\"ADJ-MX1XRUOP\"}",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-19",
+  "area": "Production",
+  "description": "Insufficient stock is highlighted before production",
+  "data": "Garlic Baguette \u00d760 needs 3 kg garlic butter, 2 kg usable",
+  "expected": "Red warning naming the short ingredient",
+  "actual": "Insufficient ingredient stock This batch cannot be finalised until stock is available: Garlic Butter (short 1 kg).",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-20",
+  "area": "Production",
+  "description": "Finalise a batch when ingredients are unavailable",
+  "data": "Same batch, finalise",
+  "expected": "Blocked; batch stays open; no stock deducted",
+  "actual": "Batch cannot be finalised \u2013 insufficient ingredient stock. Garlic Butter: need 3 kg, usable 2 kg.",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-21",
+  "area": "Production",
+  "description": "Finalise a batch with sufficient stock",
+  "data": "Carrot cake planned 24, actual 22, waste 2",
+  "expected": "Completed; product stock +20; ingredients deducted; waste recorded",
+  "actual": "Product stock 0 \u2192 20; plain flour 80.000 \u2192 78.500 kg",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-22",
+  "area": "Production",
+  "description": "Completed batch cannot be finalised twice",
+  "data": "Re-open completed batch",
+  "expected": "No finalise form offered",
+  "actual": "Finalise form hidden after completion",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-23",
+  "area": "Validation",
+  "description": "Plan production for a past date",
+  "data": "date 2026-11-28",
+  "expected": "Rejected: date cannot be in the past",
+  "actual": "Production date cannot be in the past.",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-24",
+  "area": "Production",
+  "description": "Create a production plan",
+  "data": "White loaf \u00d720 on 2026-11-30",
+  "expected": "Batch created with status Planned",
+  "actual": "PB-20261130-0001 created",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-25",
+  "area": "Validation",
+  "description": "Order with a collection time in the past",
+  "data": "collection 2026-11-28 10:00",
+  "expected": "Rejected: collection must be in the future",
+  "actual": "Collection date and time must be in the future.",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-26",
+  "area": "Validation",
+  "description": "Special order missing flavour and design notes",
+  "data": "isSpecial, size only",
+  "expected": "Rejected: size, flavour and design notes required",
+  "actual": "Special orders need the size, flavour and design notes.",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-27",
+  "area": "Orders",
+  "description": "Create a valid order; total from current prices",
+  "data": "10 \u00d7 Butter Croissant @ MVR 19.00",
+  "expected": "Order created, unique reference, total MVR 190.00, status Received",
+  "actual": "ORD-20261129-0001 total 190.00",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-28",
+  "area": "Business rule",
+  "description": "Mark order Ready before preparation is confirmed",
+  "data": "Order In Preparation, not confirmed",
+  "expected": "Blocked with explanation",
+  "actual": "This order cannot be marked Ready for Collection until staff confirm the products have been prepared.",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-29",
+  "area": "Access control",
+  "description": "Sales staff cannot cancel orders",
+  "data": "sales views order",
+  "expected": "Cancel option not available",
+  "actual": "Cancel buttons visible: 0",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-30",
+  "area": "Orders",
+  "description": "Confirm preparation, then mark Ready",
+  "data": "Confirm prepared \u2192 Ready",
+  "expected": "Status Ready for Collection; 10 croissants allocated from stock",
+  "actual": "Status changed to Ready for Collection. Stock 131 \u2192 121",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-31",
+  "area": "Orders",
+  "description": "Manager cancels a prepared order",
+  "data": "reason given",
+  "expected": "Cancelled; stock returned; cancellation audited",
+  "actual": "Order shown as cancelled. Stock back to 131; audit entries 1",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-32",
+  "area": "Counter sales",
+  "description": "Record a counter sale",
+  "data": "3 \u00d7 Chicken Puff @ MVR 15.00",
+  "expected": "Total MVR 45.00; stock reduced by 3; staff & date recorded",
+  "actual": "Sale SAL-20261129-0013 recorded \u2013 total MVR 45.00. Stock 313 \u2192 310",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-33",
+  "area": "Reliability",
+  "description": "Sale exceeding available stock is rolled back completely",
+  "data": "50 \u00d7 Vanilla Sponge (stock 6) + 1 Chicken Puff",
+  "expected": "Rejected; no sale saved; no stock changed for any item",
+  "actual": "Not enough Vanilla Sponge Cake available: 6 in stock, 50 requested.",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-34",
+  "area": "Customer portal",
+  "description": "Customer self-registration",
+  "data": "testcustomer",
+  "expected": "Account + customer profile created; taken to shop",
+  "actual": "Landed on /shop",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-35",
+  "area": "Customer portal",
+  "description": "Customer places a special cake order",
+  "data": "Custom cake, red velvet, collect in 3 days",
+  "expected": "Order saved as Special/Received and visible to staff",
+  "actual": "ORD-20261129-0002 created",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-36",
+  "area": "Privacy",
+  "description": "Customer opens another customer's order",
+  "data": "/shop/orders/4",
+  "expected": "Not found (404); no data shown",
+  "actual": "HTTP 404",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-37",
+  "area": "Access control",
+  "description": "Customer opens the staff dashboard",
+  "data": "/dashboard",
+  "expected": "Sent back to the customer shop",
+  "actual": "Shown /shop",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-38",
+  "area": "Reports",
+  "description": "Sales report filtered by category",
+  "data": "category = Pastries, last 30 days",
+  "expected": "Report and chart for pastries only",
+  "actual": "Chart and daily table rendered",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-39",
+  "area": "Reports",
+  "description": "Export a report to CSV",
+  "data": "Sales report \u2192 Export CSV",
+  "expected": "CSV downloaded with header and one row per day",
+  "actual": "sbms-sales-2026-10-31-to-2026-11-29.csv: 30 data rows",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-40",
+  "area": "Access control",
+  "description": "Deactivated user cannot log in",
+  "data": "admin deactivates baker2; baker2 logs in",
+  "expected": "Login refused with message",
+  "actual": "This account has been deactivated. Please contact the administrator.",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-41",
+  "area": "Auditability",
+  "description": "Administrator views the audit log",
+  "data": "/audit",
+  "expected": "Entries for price change, adjustment, cancellation, user change",
+  "actual": "46 entries shown",
+  "result": "Pass"
+ },
+ {
+  "id": "TC-42",
+  "area": "Access control",
+  "description": "Unauthorised users attempt a stock adjustment",
+  "data": "baker and sales open an ingredient record",
+  "expected": "No adjustment form for production staff; sales staff denied the page (server action also checks stock.adjust)",
+  "actual": "Baker: 0 adjustment forms; sales redirected to /denied",
+  "result": "Pass"
+ }
+]

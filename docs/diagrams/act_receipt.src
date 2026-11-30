@@ -1,0 +1,11 @@
+digraph R { /*HEAD*/
+  a [label="Inventory staff select supplier\nand delivery date"];
+  b [label="Add a line per ingredient:\nbatch no., quantity, expiry date"];
+  c [shape=diamond, style=filled, fillcolor="white", label="Data valid?", width=1.4, height=0.7];
+  x [label="Show message (e.g. expiry before\ndelivery date, duplicate batch)", fillcolor="#FDECEC", color="#C0504D"];
+  d [label="Transaction: create delivery (DEL-ref),\ncreate batches, increase stock,\nrecord DELIVERY movements"];
+  e [shape=diamond, style=filled, fillcolor="white", label="Stock still ≤\nreorder level?", width=1.6, height=0.8];
+  f [label="Low-stock warning stays on\ndashboard & ingredient list", fillcolor="#FFF6E0", color="#B7791F"];
+  end [shape=doublecircle, style=filled, fillcolor="#1F3A5F", label="", width=0.18, fixedsize=true];
+  start -> a -> b -> c; c -> x [label="no"]; x -> b [style=dashed]; c -> d [label="yes"]; d -> e; e -> f [label="yes"]; e -> end [label="no"]; f -> end;
+}

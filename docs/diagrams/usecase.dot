@@ -1,0 +1,47 @@
+digraph U {
+  graph [rankdir=LR, fontname="Helvetica", nodesep=0.12, ranksep=1.1, pad=0.2, newrank=true];
+  node [fontname="Helvetica", fontsize=10];
+  edge [color="#1F3A5F", arrowhead=none, penwidth=1];
+  node [shape=none, image="actor.png", imagescale=false, labelloc=b, height=0.95, width=0.9, fixedsize=true, fontsize=10, fontcolor="#1F3A5F"];
+  admin [label="Administrator"]; manager [label="Bakery Manager"]; inventory [label="Inventory Staff"];
+  production [label="Production Staff"]; sales [label="Sales Staff"]; customer [label="Customer"];
+  node [shape=ellipse, image="", style=filled, fillcolor="#D9EAF7", color="#1F3A5F", fixedsize=false, width=2.6, height=0.42, labelloc=c, fontcolor="black", fontsize=9.5];
+  subgraph cluster_sys { label="Sunrise Bakery Management System"; fontname="Helvetica-Bold"; fontsize=12; fontcolor="#1F3A5F"; color="#1F3A5F"; style=rounded;
+    login [label="Log in / log out"];
+    users [label="Manage user accounts & roles"];
+    audit [label="View audit log"];
+    reports [label="View dashboard & reports"];
+    products [label="Manage products & prices"];
+    suppliers [label="Manage suppliers"];
+    recipes [label="Manage recipes"];
+    plan [label="Plan daily production"];
+    estimate [label="Estimate ingredient needs", fillcolor="#FFFFFF"];
+    adjust [label="Record stock adjustment"];
+    cancel [label="Cancel order"];
+    receive [label="Receive ingredient delivery"];
+    ingredients [label="Maintain ingredients"];
+    alerts [label="Monitor low stock & expiry"];
+    record [label="Record batch output & waste"];
+    checkstock [label="Check ingredient availability", fillcolor="#FFFFFF"];
+    prep [label="Confirm order preparation"];
+    sale [label="Record counter sale"];
+    avail [label="Check product availability"];
+    order [label="Create customer order"];
+    status [label="Update order status"];
+    register [label="Register account"];
+    browse [label="Browse products"];
+    special [label="Place (special) order"];
+    track [label="Track order status"];
+  }
+  admin -> {login users audit reports};
+  manager -> {login products suppliers recipes plan adjust cancel reports};
+  inventory -> {login receive ingredients alerts adjust};
+  {login record prep plan} -> production;
+  {sale avail order status prep} -> sales;
+  {register browse special track} -> customer;
+  edge [style=dashed, arrowhead=vee, fontsize=8, fontcolor="#64748B"];
+  plan -> estimate [label="«include»"];
+  record -> checkstock [label="«include»"];
+  {rank=same; plan; estimate}
+  {rank=same; record; checkstock}
+}

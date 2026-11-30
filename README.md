@@ -1,36 +1,100 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sunrise Bakery Management System (SBMS)
 
-## Getting Started
+A web application for Sunrise Bakery that replaces paper forms and spreadsheets for products, ingredients, suppliers, production, customer orders, counter sales and reports.
 
-First, run the development server:
+Built with **Next.js 15 (App Router, TypeScript)**, **MySQL 8** and **Prisma ORM**, styled with Tailwind CSS.
+
+---
+
+## 1. Requirements
+
+| Software | Version |
+|---|---|
+| Node.js | 20 or newer (tested on 22) |
+| MySQL | 8.0 or newer (MariaDB 10.6+ also works) |
+| npm | comes with Node.js |
+
+## 2. Setup (first time)
 
 ```bash
-npm run dev
+# 1. Install the packages
+npm install
+
+# 2. Create an empty database in MySQL
+mysql -u root -p -e "CREATE DATABASE sbms CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+
+# 3. Copy the settings file and edit it
+cp .env.example .env
+#    DATABASE_URL="mysql://USER:PASSWORD@localhost:3306/sbms"
+#    SESSION_SECRET="any long random text, at least 32 characters"
+
+# 4. Create the tables and load the sample data
+npm run setup
+
+# 5. Start the app
+npm run dev          # development, http://localhost:3000
 # or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run build && npm start   # production mode
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+To reset the database to the sample data at any time, run `npm run db:seed`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 3. Demo accounts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+All accounts use the password **`Bakery@123`**.
 
-## Learn More
+| Username | Role | What they can do |
+|---|---|---|
+| `admin` | Administrator | Everything, plus user accounts, roles and the audit log |
+| `manager` | Bakery Manager | Products and prices, suppliers, recipes, production plans, stock, orders, reports |
+| `baker` | Production Staff | View plans and recipes, record batch output, ingredient use and waste |
+| `sales` | Sales Staff | Counter sales, product availability, customer orders |
+| `inventory` | Inventory Staff | Deliveries, ingredient stock, expiry dates, stock adjustments |
+| `customer` | Customer | Browse products, place (special) orders, track order status |
 
-To learn more about Next.js, take a look at the following resources:
+New customers can register themselves at `/register`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## 4. Main features
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **Role-based access control:** every page and every server action checks a permission from one matrix (`src/lib/permissions.ts`).
+- **Product catalogue:** unique product codes, categories, price, active/inactive status, search and filters. Price changes are audited.
+- **Ingredients and suppliers:** units, reorder levels and suppliers. Deliveries are recorded as batches with expiry dates, and every stock change is logged.
+- **Low-stock and near-expiry warnings** appear on the dashboard, the ingredient list and the sidebar badge.
+- **Recipes and production planning:** recipes scale to the planned quantity, the system estimates ingredient needs and highlights shortages, and a batch **cannot be finalised** while stock is short. Ingredients are used first-expiry-first-out, and expired batches are skipped.
+- **Customer orders and special cake requests:** status flow Received → Confirmed → In Preparation → Ready for Collection → Collected / Cancelled. An order **cannot be marked Ready** until preparation is confirmed, and only managers can cancel.
+- **Counter sales:** a point-of-sale screen. Totals use current database prices and stock is reduced in the same transaction.
+- **Manager dashboard and reports:** daily and monthly sales, best sellers, pending orders, stock levels, near expiry, production (planned vs actual), wastage and deliveries. Reports can be filtered, exported to CSV and printed.
+- **Audit log:** price changes, stock adjustments, cancellations, user changes and more, each with the user and the time.
 
-## Deploy on Vercel
+## 5. Project structure
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```
+prisma/
+  schema.prisma        database design (18 tables)
+  migrations/          SQL that creates the tables
+  seed.ts              realistic sample data
+src/
+  middleware.ts        sends visitors without a valid session to /login
+  lib/                 business logic
+    permissions.ts     role → permission matrix
+    auth.ts, session.ts  login sessions (signed JWT in an httpOnly cookie)
+    stock.ts           stock movements, FEFO batch use, requirement estimates
+    orders.ts          order rules and status transitions
+    reports.ts         report queries
+    audit.ts           audit-log writer
+  app/
+    (auth)/            login and registration
+    (staff)/           staff screens (dashboard, products, ingredients, …)
+    shop/              customer portal
+    actions/           server actions (validated with Zod, run in transactions)
+  components/          shared UI (forms, tables, charts)
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 6. Testing
+
+The automated browser tests (41 test cases) and screenshots were run with Playwright against the seeded database. The test cases and their results are listed in the project report (Chapter 6).
+
+## 7. Notes
+
+- Currency is shown as MVR. To change it, edit `CURRENCY` in `src/lib/format.ts`.
+- No real payments are processed. The payment method is recorded for reporting only, as the case study requires.
