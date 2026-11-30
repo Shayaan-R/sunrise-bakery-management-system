@@ -5,7 +5,6 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { authorize } from "@/lib/auth";
-import { audit } from "@/lib/audit";
 import { run, RuleError, type ActionResult } from "@/lib/action";
 import { consumeIngredient, changeProductStock, estimateRequirements, usableQuantity, type Requirement } from "@/lib/stock";
 import { nextReference } from "@/lib/refs";
@@ -17,7 +16,6 @@ const recipeSchema = z.object({
   productId: z.coerce.number({ error: "Choose a product." }).int().positive("Choose a product."),
   name: z.string().trim().min(3, "Enter a recipe name.").max(100),
   standardYield: z.coerce.number({ error: "Enter the standard yield." }).int("Standard yield must be a whole number.").positive("Standard yield must be at least 1."),
-  instructions: z.string().trim().max(5000).optional(),
   lines: z
     .string()
     .transform((s) => JSON.parse(s))
@@ -33,7 +31,7 @@ const recipeSchema = z.object({
 
 export async function saveRecipe(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
   return run(async () => {
-    const user = await authorize("recipes.manage");
+    await authorize("recipes.manage");
     const raw = Object.fromEntries(fd);
     const d = recipeSchema.parse({ ...raw, id: raw.id || undefined });
     const ids = d.lines.map((l) => l.ingredientId);
@@ -43,15 +41,14 @@ export async function saveRecipe(_: ActionResult | null, fd: FormData): Promise<
       let recipeId: number;
       if (d.id) {
         await tx.recipeIngredient.deleteMany({ where: { recipeId: d.id } });
-        await tx.recipe.update({ where: { id: d.id }, data: { productId: d.productId, name: d.name, standardYield: d.standardYield, instructions: d.instructions || null, ingredients: { create: lines } } });
+        await tx.recipe.update({ where: { id: d.id }, data: { productId: d.productId, name: d.name, standardYield: d.standardYield, ingredients: { create: lines } } });
         recipeId = d.id;
       } else {
         // Only one active recipe per product: the new recipe replaces the old one, which is kept for history.
         await tx.recipe.updateMany({ where: { productId: d.productId, isActive: true }, data: { isActive: false } });
-        const r = await tx.recipe.create({ data: { productId: d.productId, name: d.name, standardYield: d.standardYield, instructions: d.instructions || null, ingredients: { create: lines } } });
+        const r = await tx.recipe.create({ data: { productId: d.productId, name: d.name, standardYield: d.standardYield, ingredients: { create: lines } } });
         recipeId = r.id;
       }
-      await audit(tx, user.id, d.id ? "RECIPE_UPDATED" : "RECIPE_CREATED", "Recipe", recipeId, { name: d.name, yield: d.standardYield, ingredients: lines.length });
       return recipeId;
     });
     revalidatePath("/recipes");
@@ -105,7 +102,7 @@ const planSchema = z.object({
 
 export async function createProductionPlan(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
   return run(async () => {
-    const user = await authorize("production.plan");
+    await authorize("production.plan");
     const d = planSchema.parse(Object.fromEntries(fd));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.productionDate) || isNaN(dbDate(d.productionDate).getTime())) throw new RuleError("Production date is not valid.");
     if (d.productionDate < isoDate()) throw new RuleError("Production date cannot be in the past.");
@@ -118,10 +115,9 @@ export async function createProductionPlan(_: ActionResult | null, fd: FormData)
         if (!product?.isActive) throw new RuleError("Only active products can be added to a production plan.");
         if (!product.recipes[0]) throw new RuleError(`${product.name} has no active recipe. Add a recipe before planning production.`);
         const batchCode = await nextReference(tx, "PB", productionDate);
-        const b = await tx.productionBatch.create({
+        await tx.productionBatch.create({
           data: { batchCode, productId: product.id, recipeId: product.recipes[0].id, plannedQty: l.plannedQty, productionDate, responsibleId: d.responsibleId, status: "PLANNED" },
         });
-        await audit(tx, user.id, "PRODUCTION_PLANNED", "ProductionBatch", b.id, { batchCode, product: product.code, plannedQty: l.plannedQty });
       }
       return d.lines.length;
     });
@@ -135,14 +131,13 @@ const idSchema = z.object({ id: z.coerce.number().int() });
 
 export async function startBatch(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
   return run(async () => {
-    const user = await authorize("production.record");
+    await authorize("production.record");
     const { id } = idSchema.parse(Object.fromEntries(fd));
     await prisma.$transaction(async (tx) => {
       const b = await tx.productionBatch.findUnique({ where: { id } });
       if (!b) throw new RuleError("Batch not found.");
       if (b.status !== "PLANNED") throw new RuleError("Only planned batches can be started.");
       await tx.productionBatch.update({ where: { id }, data: { status: "IN_PROGRESS" } });
-      await audit(tx, user.id, "PRODUCTION_STARTED", "ProductionBatch", id, { batchCode: b.batchCode });
     });
     revalidatePath(`/production/${id}`);
     revalidatePath("/production");
@@ -150,31 +145,12 @@ export async function startBatch(_: ActionResult | null, fd: FormData): Promise<
   });
 }
 
-export async function cancelBatch(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  return run(async () => {
-    const user = await authorize("production.plan");
-    const { id } = idSchema.parse(Object.fromEntries(fd));
-    const reason = String(fd.get("reason") ?? "").trim();
-    if (reason.length < 3) throw new RuleError("Give a reason for cancelling the batch.");
-    await prisma.$transaction(async (tx) => {
-      const b = await tx.productionBatch.findUnique({ where: { id } });
-      if (!b) throw new RuleError("Batch not found.");
-      if (b.status === "COMPLETED" || b.status === "CANCELLED") throw new RuleError("Completed or cancelled batches cannot be cancelled.");
-      await tx.productionBatch.update({ where: { id }, data: { status: "CANCELLED", notes: reason } });
-      await audit(tx, user.id, "PRODUCTION_CANCELLED", "ProductionBatch", id, { batchCode: b.batchCode, reason });
-    });
-    revalidatePath(`/production/${id}`);
-    revalidatePath("/production");
-    return { ok: true, message: "Batch cancelled." };
-  });
-}
 
 const completeSchema = z
   .object({
     id: z.coerce.number().int(),
     actualQty: z.coerce.number({ error: "Enter the actual quantity produced." }).int("Actual quantity must be a whole number.").min(0, "Actual quantity cannot be negative."),
     wasteQty: z.coerce.number({ error: "Enter the waste quantity (0 if none)." }).int("Waste must be a whole number.").min(0, "Waste cannot be negative."),
-    notes: z.string().trim().max(255).optional(),
     usage: z
       .string()
       .transform((s) => JSON.parse(s))
@@ -195,7 +171,6 @@ export async function completeBatch(_: ActionResult | null, fd: FormData): Promi
       const b = await tx.productionBatch.findUnique({ where: { id: d.id }, include: { product: true } });
       if (!b) throw new RuleError("Batch not found.");
       if (b.status === "COMPLETED") throw new RuleError("This batch has already been completed.");
-      if (b.status === "CANCELLED") throw new RuleError("A cancelled batch cannot be completed.");
       const shortages: string[] = [];
       for (const u of d.usage) {
         if (u.quantity <= 0) continue;
@@ -213,13 +188,13 @@ export async function completeBatch(_: ActionResult | null, fd: FormData): Promi
           await tx.productionIngredientUsage.create({ data: { productionBatchId: b.id, ingredientId: u.ingredientId, ingredientBatchId: a.batchId, quantityUsed: new Prisma.Decimal(a.quantity.toFixed(3)) } });
         }
       }
-      const good = d.actualQty - d.wasteQty;
-      if (good > 0) await changeProductStock(tx, { productId: b.productId, delta: good, movementType: "PRODUCTION_OUTPUT", reference: b.batchCode, userId: user.id });
+      // Finished goods: the full output is added, then damaged/wasted units are recorded as a WASTE movement.
+      if (d.actualQty > 0) await changeProductStock(tx, { productId: b.productId, delta: d.actualQty, movementType: "PRODUCTION_OUTPUT", reference: b.batchCode, userId: user.id });
+      if (d.wasteQty > 0) await changeProductStock(tx, { productId: b.productId, delta: -d.wasteQty, movementType: "WASTE", reference: b.batchCode, reason: "Damaged or wasted in production", userId: user.id });
       await tx.productionBatch.update({
         where: { id: b.id },
-        data: { status: "COMPLETED", actualQty: d.actualQty, wasteQty: d.wasteQty, notes: d.notes || b.notes, completedAt: new Date() },
+        data: { status: "COMPLETED", actualQty: d.actualQty, wasteQty: d.wasteQty, completedAt: new Date() },
       });
-      await audit(tx, user.id, "PRODUCTION_COMPLETED", "ProductionBatch", b.id, { batchCode: b.batchCode, planned: b.plannedQty, actual: d.actualQty, waste: d.wasteQty });
     });
     revalidatePath(`/production/${d.id}`);
     revalidatePath("/production");

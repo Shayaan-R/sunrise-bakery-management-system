@@ -69,7 +69,6 @@ CREATE TABLE `ingredients` (
     `current_qty` DECIMAL(12, 3) NOT NULL DEFAULT 0,
     `reorder_level` DECIMAL(12, 3) NOT NULL DEFAULT 0,
     `supplier_id` INTEGER NULL,
-    `is_active` BOOLEAN NOT NULL DEFAULT true,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updated_at` DATETIME(3) NOT NULL,
 
@@ -86,7 +85,6 @@ CREATE TABLE `ingredient_deliveries` (
     `supplier_id` INTEGER NOT NULL,
     `delivery_date` DATE NOT NULL,
     `received_by` INTEGER NOT NULL,
-    `notes` VARCHAR(255) NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
 
     UNIQUE INDEX `ingredient_deliveries_reference_key`(`reference`),
@@ -118,7 +116,6 @@ CREATE TABLE `recipes` (
     `name` VARCHAR(100) NOT NULL,
     `standard_yield` INTEGER NOT NULL,
     `is_active` BOOLEAN NOT NULL DEFAULT true,
-    `instructions` TEXT NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
 
     INDEX `recipes_product_id_idx`(`product_id`),
@@ -147,8 +144,7 @@ CREATE TABLE `production_batches` (
     `waste_qty` INTEGER NOT NULL DEFAULT 0,
     `production_date` DATE NOT NULL,
     `responsible_id` INTEGER NOT NULL,
-    `status` ENUM('PLANNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'PLANNED',
-    `notes` VARCHAR(255) NULL,
+    `status` ENUM('PLANNED', 'IN_PROGRESS', 'COMPLETED') NOT NULL DEFAULT 'PLANNED',
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `completed_at` DATETIME(3) NULL,
 
@@ -280,6 +276,17 @@ CREATE TABLE `audit_logs` (
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
+-- CreateTable
+CREATE TABLE `system_settings` (
+    `id` INTEGER NOT NULL DEFAULT 1,
+    `customer_access_enabled` BOOLEAN NOT NULL DEFAULT true,
+    `near_expiry_days` INTEGER NOT NULL DEFAULT 7,
+    `updated_by` INTEGER NULL,
+    `updated_at` DATETIME(3) NOT NULL,
+
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
 -- AddForeignKey
 ALTER TABLE `products` ADD CONSTRAINT `products_category_id_fkey` FOREIGN KEY (`category_id`) REFERENCES `product_categories`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
@@ -360,3 +367,6 @@ ALTER TABLE `sale_items` ADD CONSTRAINT `sale_items_product_id_fkey` FOREIGN KEY
 
 -- AddForeignKey
 ALTER TABLE `audit_logs` ADD CONSTRAINT `audit_logs_user_id_fkey` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `system_settings` ADD CONSTRAINT `system_settings_updated_by_fkey` FOREIGN KEY (`updated_by`) REFERENCES `users`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;

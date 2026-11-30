@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
-import { PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
+import { Card, CardContent } from "@/components/ui/card";
 import { ProductForm } from "../product-form";
 
 export default async function NewProduct() {
@@ -9,8 +9,8 @@ export default async function NewProduct() {
   const categories = await prisma.productCategory.findMany({ orderBy: { name: "asc" } });
   return (
     <>
-      <PageHeader title="Add product" actions={<Link href="/products" className="btn-secondary">Back to catalogue</Link>} />
-      <div className="card card-pad max-w-3xl"><ProductForm categories={categories} canChangePrice /></div>
+      <PageHeader title="Add product" back={{ href: "/products", label: "Product catalogue" }} />
+      <Card className="max-w-3xl"><CardContent><ProductForm categories={categories} canChangePrice /></CardContent></Card>
     </>
   );
 }

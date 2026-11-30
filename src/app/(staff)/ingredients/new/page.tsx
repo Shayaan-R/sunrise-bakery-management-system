@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
-import { PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
+import { Card, CardContent } from "@/components/ui/card";
 import { IngredientForm } from "../ingredient-form";
 
 export default async function NewIngredient() {
@@ -9,8 +9,8 @@ export default async function NewIngredient() {
   const suppliers = await prisma.supplier.findMany({ where: { isActive: true }, orderBy: { name: "asc" } });
   return (
     <>
-      <PageHeader title="Add ingredient" subtitle="Stock is added by recording a delivery" actions={<Link href="/ingredients" className="btn-secondary">Back</Link>} />
-      <div className="card card-pad max-w-3xl"><IngredientForm suppliers={suppliers} /></div>
+      <PageHeader title="Add ingredient" description="Stock is added when you record a delivery" back={{ href: "/ingredients", label: "Ingredients" }} />
+      <Card className="max-w-3xl"><CardContent><IngredientForm suppliers={suppliers} /></CardContent></Card>
     </>
   );
 }

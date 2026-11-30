@@ -1,11 +1,11 @@
 import type { Role } from "@prisma/client";
 
 /**
- * Central role-based access control matrix.
+ * Central role-based access control matrix (case study "System users").
  * Every protected page and server action checks one of these permissions.
  */
 export const PERMISSIONS = {
-  "dashboard.view": ["ADMIN", "MANAGER", "PRODUCTION", "SALES", "INVENTORY"],
+  "dashboard.view": ["ADMIN", "MANAGER"],
   "products.view": ["ADMIN", "MANAGER", "PRODUCTION", "SALES", "INVENTORY"],
   "products.manage": ["ADMIN", "MANAGER"],
   "products.changePrice": ["ADMIN", "MANAGER"],
@@ -29,6 +29,7 @@ export const PERMISSIONS = {
   "sales.view": ["ADMIN", "MANAGER", "SALES"],
   "reports.view": ["ADMIN", "MANAGER"],
   "users.manage": ["ADMIN"],
+  "settings.manage": ["ADMIN"],
   "audit.view": ["ADMIN"],
   "shop.use": ["CUSTOMER"],
 } as const satisfies Record<string, readonly Role[]>;
@@ -40,11 +41,28 @@ export function can(role: Role | undefined | null, permission: Permission): bool
   return (PERMISSIONS[permission] as readonly Role[]).includes(role);
 }
 
+/** The page each role lands on after signing in. Only managers and administrators have the dashboard. */
+export function homeFor(role: Role): string {
+  switch (role) {
+    case "ADMIN":
+    case "MANAGER":
+      return "/dashboard";
+    case "PRODUCTION":
+      return "/production";
+    case "SALES":
+      return "/sales";
+    case "INVENTORY":
+      return "/ingredients";
+    case "CUSTOMER":
+      return "/shop";
+  }
+}
+
 export const ROLE_LABELS: Record<Role, string> = {
   ADMIN: "Administrator",
-  MANAGER: "Bakery Manager",
-  PRODUCTION: "Production Staff",
-  SALES: "Sales Staff",
-  INVENTORY: "Inventory Staff",
+  MANAGER: "Bakery manager",
+  PRODUCTION: "Production staff",
+  SALES: "Sales staff",
+  INVENTORY: "Inventory staff",
   CUSTOMER: "Customer",
 };

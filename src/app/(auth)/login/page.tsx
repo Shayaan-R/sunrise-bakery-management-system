@@ -1,24 +1,41 @@
 import Link from "next/link";
-import { ActionForm, SubmitButton } from "@/components/form";
-import { Field } from "@/components/ui";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { ActionForm, SubmitButton } from "@/components/action-form";
 import { login } from "@/app/actions/auth";
+import { getSettings } from "@/lib/settings";
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  const { customerAccessEnabled } = await getSettings();
   return (
-    <>
-      <h2 className="mb-4 text-lg font-semibold">Sign in</h2>
-      <ActionForm action={login} className="space-y-4">
-        <Field label="Username">
-          <input name="username" className="input" autoComplete="username" required autoFocus />
-        </Field>
-        <Field label="Password">
-          <input name="password" type="password" className="input" autoComplete="current-password" required />
-        </Field>
-        <SubmitButton className="btn-primary w-full" pendingText="Signing in…">Sign in</SubmitButton>
-      </ActionForm>
-      <p className="mt-5 text-center text-sm text-stone-500">
-        Customer? <Link href="/register" className="link">Create an account</Link> to place special orders.
-      </p>
-    </>
+    <Card>
+      <CardHeader className="text-center">
+        <CardTitle className="text-xl">Sign in</CardTitle>
+        <CardDescription>Bakery management system</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ActionForm action={login}>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="username">Username</FieldLabel>
+              <Input id="username" name="username" autoComplete="username" required autoFocus />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="password">Password</FieldLabel>
+              <Input id="password" name="password" type="password" autoComplete="current-password" required />
+            </Field>
+            <Field>
+              <SubmitButton className="w-full">Sign in</SubmitButton>
+              {customerAccessEnabled && (
+                <FieldDescription className="text-center">
+                  Customer? <Link href="/register">Create an account</Link> to order online.
+                </FieldDescription>
+              )}
+            </Field>
+          </FieldGroup>
+        </ActionForm>
+      </CardContent>
+    </Card>
   );
 }

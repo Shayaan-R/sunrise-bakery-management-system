@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { homeFor } from "@/lib/permissions";
 
 export default async function Home() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  redirect(user.role === "CUSTOMER" ? "/shop" : "/dashboard");
+  redirect(homeFor(user.role));
 }

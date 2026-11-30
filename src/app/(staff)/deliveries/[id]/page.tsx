@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { date, qty, dateTime } from "@/lib/format";
-import { PageHeader, Section } from "@/components/ui";
+import { linkClass } from "@/lib/ui";
+import { PageHeader } from "@/components/page-header";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export default async function DeliveryDetail({ params }: { params: Promise<{ id: string }> }) {
   await requirePermission("deliveries.receive");
@@ -13,24 +16,23 @@ export default async function DeliveryDetail({ params }: { params: Promise<{ id:
   if (!d) notFound();
   return (
     <>
-      <PageHeader title={`Delivery ${d.reference}`} subtitle={`${d.supplier.name} · ${date(d.deliveryDate)} · received by ${d.receivedBy.fullName} (${dateTime(d.createdAt)})`} actions={<Link href="/deliveries" className="btn-secondary">Back</Link>} />
-      {d.notes && <p className="mb-4 text-sm text-stone-600">{d.notes}</p>}
-      <Section title="Delivered batches">
-        <table className="table">
-          <thead><tr><th>Ingredient</th><th>Batch no.</th><th className="text-right">Quantity received</th><th className="text-right">Remaining</th><th>Expiry date</th></tr></thead>
-          <tbody>
+      <PageHeader back={{ href: "/deliveries", label: "Deliveries" }} title={`Delivery ${d.reference}`} description={`From ${d.supplier.name} on ${date(d.deliveryDate)}. Recorded by ${d.receivedBy.fullName}, ${dateTime(d.createdAt)}.`} />
+      <Card className="gap-0 py-0">
+        <Table>
+          <TableHeader><TableRow><TableHead className="pl-4">Ingredient</TableHead><TableHead>Batch number</TableHead><TableHead className="text-right">Quantity received</TableHead><TableHead className="text-right">Remaining</TableHead><TableHead className="pr-4">Expiry date</TableHead></TableRow></TableHeader>
+          <TableBody>
             {d.batches.map((b) => (
-              <tr key={b.id}>
-                <td><Link href={`/ingredients/${b.ingredientId}`} className="link">{b.ingredient.name}</Link></td>
-                <td className="font-mono text-xs">{b.batchNumber}</td>
-                <td className="text-right">{qty(b.quantityReceived, b.ingredient.unit)}</td>
-                <td className="text-right">{qty(b.quantityRemaining, b.ingredient.unit)}</td>
-                <td>{date(b.expiryDate)}</td>
-              </tr>
+              <TableRow key={b.id}>
+                <TableCell className="pl-4"><Link href={`/ingredients/${b.ingredientId}`} className={linkClass}>{b.ingredient.name}</Link></TableCell>
+                <TableCell>{b.batchNumber}</TableCell>
+                <TableCell className="text-right tabular-nums">{qty(b.quantityReceived, b.ingredient.unit)}</TableCell>
+                <TableCell className="text-right tabular-nums">{qty(b.quantityRemaining, b.ingredient.unit)}</TableCell>
+                <TableCell className="pr-4">{date(b.expiryDate)}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </Section>
+          </TableBody>
+        </Table>
+      </Card>
     </>
   );
 }

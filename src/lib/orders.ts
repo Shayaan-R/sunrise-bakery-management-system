@@ -42,8 +42,6 @@ export function parseCollection(dateStr: string, timeStr: string) {
   const at = new Date(`${dateStr}T${timeStr}:00`);
   if (isNaN(at.getTime())) throw new RuleError("The collection date or time is not valid.");
   if (at.getTime() < Date.now()) throw new RuleError("Collection date and time must be in the future.");
-  const hour = at.getHours();
-  if (hour < 6 || hour >= 21) throw new RuleError("Collection time must be during opening hours (06:00–21:00).");
   return at;
 }
 

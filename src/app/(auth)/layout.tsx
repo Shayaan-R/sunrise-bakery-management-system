@@ -1,13 +1,16 @@
+import { Sun } from "lucide-react";
+
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-50 via-stone-50 to-brand-100 p-4">
-      <div className="w-full max-w-md">
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-600 text-2xl text-white shadow">☀</div>
-          <h1 className="text-xl font-bold text-stone-900">Sunrise Bakery</h1>
-          <p className="text-sm text-stone-500">Bakery Management System</p>
+    <div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-6 md:p-10">
+      <div className="flex w-full max-w-sm flex-col gap-6">
+        <div className="flex items-center gap-2 self-center font-medium">
+          <div className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
+            <Sun className="size-4" />
+          </div>
+          Sunrise Bakery
         </div>
-        <div className="card p-6">{children}</div>
+        {children}
       </div>
     </div>
   );

@@ -53,7 +53,7 @@ const OCCASIONAL: [string, number][] = [["BR-002", 20], ["BR-004", 15], ["CK-002
 
 async function clear() {
   const tables = [
-    "audit_logs", "sale_items", "sales", "order_items", "customer_orders", "customers",
+    "system_settings", "audit_logs", "sale_items", "sales", "order_items", "customer_orders", "customers",
     "stock_movements", "production_ingredient_usage", "production_batches", "recipe_ingredients",
     "recipes", "ingredient_batches", "ingredient_deliveries", "ingredients", "suppliers",
     "products", "product_categories", "users",
@@ -84,6 +84,8 @@ async function main() {
   const custUser = await prisma.user.create({
     data: { username: "customer", fullName: "Mariyam Shifa", role: "CUSTOMER", passwordHash: hash, email: "shifa@example.test" },
   });
+
+  await prisma.systemSetting.create({ data: { id: 1, customerAccessEnabled: true, nearExpiryDays: 7, updatedById: users.admin } });
 
   // ---------- Categories & products ----------
   const cats: Record<string, number> = {};
@@ -200,7 +202,7 @@ async function main() {
     const reference = `DEL-${code}-${String(delSeq[code]).padStart(4, "0")}`;
     await prisma.$transaction(async (tx) => {
       const delivery = await tx.ingredientDelivery.create({
-        data: { reference, supplierId: sup[d.supplier], deliveryDate: dateOnly(-d.daysAgo), receivedById: users.inventory, notes: "Checked and stored" },
+        data: { reference, supplierId: sup[d.supplier], deliveryDate: dateOnly(-d.daysAgo), receivedById: users.inventory },
       });
       let i = 1;
       for (const [code2, q, exp] of d.lines) {
@@ -223,7 +225,6 @@ async function main() {
     const r = await prisma.recipe.create({
       data: {
         productId: products[pcode].id, name, standardYield: yieldQty,
-        instructions: "Follow standard bakery method sheet.",
         ingredients: { create: lines.map(([c, q]) => ({ ingredientId: ing[c], quantity: D(q) })) },
       },
     });
@@ -260,8 +261,8 @@ async function main() {
             });
           }
         }
-        const good = actual - waste;
-        if (good > 0) await changeProductStock(tx, { productId: products[pcode].id, delta: good, movementType: "PRODUCTION_OUTPUT", reference: batchCode, userId: batch.responsibleId });
+        if (actual > 0) await changeProductStock(tx, { productId: products[pcode].id, delta: actual, movementType: "PRODUCTION_OUTPUT", reference: batchCode, userId: batch.responsibleId });
+        if (waste > 0) await changeProductStock(tx, { productId: products[pcode].id, delta: -waste, movementType: "WASTE", reference: batchCode, reason: "Damaged or wasted in production", userId: batch.responsibleId });
       });
       await prisma.$executeRawUnsafe(`UPDATE stock_movements SET created_at = ? WHERE reference = ?`, when, batchCode);
     }
@@ -278,7 +279,6 @@ async function main() {
       data: {
         batchCode: `PB-${code}-${String(pbSeq[code]).padStart(4, "0")}`, productId: products[pcode].id, recipeId: recipes[pcode],
         plannedQty: planned, productionDate: dateOnly(0), responsibleId: users.baker, status,
-        notes: pcode === "BR-004" ? "Large order for weekend event" : undefined,
       },
     });
   }
@@ -320,15 +320,6 @@ async function main() {
       if (take > 0) await changeProductStock(tx, { productId: si.productId, delta: -take, movementType: "SALE", reference: si.sale.reference, userId: users.sales });
     });
     await prisma.$executeRawUnsafe(`UPDATE stock_movements SET created_at = ? WHERE reference = ? AND product_id = ?`, si.sale.saleDate, si.sale.reference, si.productId);
-  }
-  // Waste of unsold stock at end of each day is recorded as product waste for the last few days.
-  for (const [pcode, q, d] of [["PS-002", 4, -3], ["BR-001", 2, -2], ["CK-001", 3, -1]] as [string, number, number][]) {
-    const p = await prisma.product.findUniqueOrThrow({ where: { id: products[pcode].id } });
-    if (p.stockQty < q) continue;
-    await prisma.$transaction((tx) =>
-      changeProductStock(tx, { productId: products[pcode].id, delta: -q, movementType: "WASTE", reference: "END-OF-DAY", reason: "Unsold items past display life", userId: users.manager }),
-    );
-    await prisma.$executeRawUnsafe(`UPDATE stock_movements SET created_at = ? WHERE reference = 'END-OF-DAY' AND product_id = ?`, daysFromNow(d, 20), products[pcode].id);
   }
 
   // ---------- Customers & orders ----------

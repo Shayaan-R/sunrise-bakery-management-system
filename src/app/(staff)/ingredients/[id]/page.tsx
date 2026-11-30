@@ -1,13 +1,25 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowLeftRight, PackageOpen } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { qty, date, dateTime, label, daysUntil, isoDate } from "@/lib/format";
+import { linkClass } from "@/lib/ui";
 import { usableQuantity } from "@/lib/stock";
-import { PageHeader, Section, Badge, Empty, Field, Stat } from "@/components/ui";
-import { ActionForm, SubmitButton } from "@/components/form";
-import { adjustIngredientStock, disposeExpiredBatch } from "@/app/actions/inventory";
+import { getSettings } from "@/lib/settings";
+import { PageHeader } from "@/components/page-header";
+import { Indicator } from "@/components/status-badge";
+import { StatCard } from "@/components/stat-card";
+import { EmptyState } from "@/components/empty-state";
+import { ActionForm, SubmitButton } from "@/components/action-form";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { adjustIngredientStock } from "@/app/actions/inventory";
 import { IngredientForm } from "../ingredient-form";
 
 export default async function IngredientDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -16,91 +28,114 @@ export default async function IngredientDetail({ params }: { params: Promise<{ i
   if (!Number.isInteger(id)) notFound();
   const ing = await prisma.ingredient.findUnique({ where: { id }, include: { supplier: true } });
   if (!ing) notFound();
-  const [batches, movements, suppliers, usable] = await Promise.all([
+  const [batches, movements, suppliers, usable, settings] = await Promise.all([
     prisma.ingredientBatch.findMany({ where: { ingredientId: id }, include: { delivery: true }, orderBy: [{ quantityRemaining: "desc" }, { expiryDate: "asc" }], take: 30 }),
     prisma.stockMovement.findMany({ where: { ingredientId: id }, include: { user: true }, orderBy: { createdAt: "desc" }, take: 25 }),
     prisma.supplier.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
     usableQuantity(prisma, id),
+    getSettings(),
   ]);
   const cur = Number(ing.currentQty), re = Number(ing.reorderLevel);
 
   return (
     <>
-      <PageHeader title={ing.name} subtitle={`${ing.code} · measured in ${ing.unit} · supplier: ${ing.supplier?.name ?? "none"}`} actions={<Link href="/ingredients" className="btn-secondary">Back</Link>} />
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Stat label="Current stock" value={qty(cur, ing.unit)} tone={cur <= re ? "bad" : undefined} hint={cur <= re ? "At or below reorder level" : undefined} />
-        <Stat label="Usable (not expired)" value={qty(usable, ing.unit)} tone={usable < cur ? "warn" : undefined} hint={usable < cur ? `${qty(cur - usable, ing.unit)} is expired` : undefined} />
-        <Stat label="Reorder level" value={qty(re, ing.unit)} />
+      <PageHeader back={{ href: "/ingredients", label: "Ingredients" }} title={ing.name} description={`${ing.code}, measured in ${ing.unit}, supplied by ${ing.supplier?.name ?? "no supplier"}`} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard label="Current stock" value={qty(cur, ing.unit)} tone={cur <= re ? "bad" : undefined} hint={cur <= re ? "At or below the reorder level" : undefined} />
+        <StatCard label="Usable stock (not expired)" value={qty(usable, ing.unit)} tone={usable < cur ? "warn" : undefined} hint={usable < cur ? `${qty(Math.round((cur - usable) * 1000) / 1000, ing.unit)} has expired` : undefined} />
+        <StatCard label="Reorder level" value={qty(re, ing.unit)} />
       </div>
       <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
-        <div className="space-y-6">
-          <Section title="Batches">
-            {batches.length === 0 ? <Empty>No batches received yet.</Empty> : (
-              <table className="table">
-                <thead><tr><th>Batch no.</th><th>Delivery</th><th className="text-right">Received</th><th className="text-right">Remaining</th><th>Expiry</th><th /></tr></thead>
-                <tbody>
+        <div className="flex min-w-0 flex-col gap-6">
+          <Card className="gap-0 pb-0">
+            <CardHeader className="pb-4"><CardTitle>Batches</CardTitle><CardDescription>Used in production in order of expiry date; expired batches are never used</CardDescription></CardHeader>
+            {batches.length === 0 ? <EmptyState icon={PackageOpen} title="No batches received yet" /> : (
+              <Table>
+                <TableHeader><TableRow><TableHead className="pl-6">Batch number</TableHead><TableHead>Delivery</TableHead><TableHead className="text-right">Received</TableHead><TableHead className="text-right">Remaining</TableHead><TableHead className="pr-6">Expiry</TableHead></TableRow></TableHeader>
+                <TableBody>
                   {batches.map((b) => {
                     const d = daysUntil(b.expiryDate);
                     const rem = Number(b.quantityRemaining);
                     return (
-                      <tr key={b.id} className={rem === 0 ? "text-stone-400" : ""}>
-                        <td className="font-mono text-xs">{b.batchNumber}</td>
-                        <td>{b.delivery ? <Link href={`/deliveries/${b.delivery.id}`} className="link text-xs">{b.delivery.reference}</Link> : <span className="text-xs">Adjustment</span>}</td>
-                        <td className="text-right">{qty(b.quantityReceived)}</td>
-                        <td className="text-right font-medium">{qty(rem)}</td>
-                        <td>{date(b.expiryDate)}{rem > 0 && d !== null && (d < 0 ? <> <Badge tone="red">Expired</Badge></> : d <= 7 ? <> <Badge tone="amber">{d}d left</Badge></> : null)}</td>
-                        <td>
-                          {rem > 0 && d !== null && d < 0 && can(user.role, "stock.adjust") && (
-                            <ActionForm action={disposeExpiredBatch} confirm={`Write off ${qty(rem, ing.unit)} from expired batch ${b.batchNumber}?`}>
-                              <input type="hidden" name="batchId" value={b.id} /><input type="hidden" name="ingredientId" value={ing.id} />
-                              <SubmitButton className="btn-danger btn-sm" pendingText="…">Dispose</SubmitButton>
-                            </ActionForm>
-                          )}
-                        </td>
-                      </tr>
+                      <TableRow key={b.id} className={rem === 0 ? "text-muted-foreground" : ""}>
+                        <TableCell className="pl-6">{b.batchNumber}</TableCell>
+                        <TableCell>{b.delivery ? <Link href={`/deliveries/${b.delivery.id}`} className={linkClass}>{b.delivery.reference}</Link> : "Stock adjustment"}</TableCell>
+                        <TableCell className="text-right tabular-nums">{qty(b.quantityReceived)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{qty(rem)}</TableCell>
+                        <TableCell className="pr-6">
+                          <div className="flex items-center gap-2">
+                            {date(b.expiryDate)}
+                            {rem > 0 && d !== null && (d < 0 ? <Indicator tone="bad">Expired</Indicator> : d <= settings.nearExpiryDays ? <Indicator tone="warn">{d} days left</Indicator> : null)}
+                          </div>
+                        </TableCell>
+                      </TableRow>
                     );
                   })}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             )}
-          </Section>
-          <Section title="Stock movement history">
-            {movements.length === 0 ? <Empty>No movements yet.</Empty> : (
-              <table className="table">
-                <thead><tr><th>When</th><th>Type</th><th className="text-right">Change</th><th className="text-right">Balance</th><th>Reference / reason</th><th>By</th></tr></thead>
-                <tbody>
+          </Card>
+          <Card className="gap-0 pb-0">
+            <CardHeader className="pb-4"><CardTitle>Stock movement history</CardTitle></CardHeader>
+            {movements.length === 0 ? <EmptyState icon={ArrowLeftRight} title="No stock movements yet" /> : (
+              <Table>
+                <TableHeader><TableRow><TableHead className="pl-6">When</TableHead><TableHead>Type</TableHead><TableHead className="text-right">Change</TableHead><TableHead className="text-right">Balance</TableHead><TableHead>Reference or reason</TableHead><TableHead className="pr-6">By</TableHead></TableRow></TableHeader>
+                <TableBody>
                   {movements.map((m) => (
-                    <tr key={m.id}>
-                      <td className="whitespace-nowrap">{dateTime(m.createdAt)}</td>
-                      <td>{label(m.movementType)}</td>
-                      <td className={`text-right font-medium ${Number(m.quantity) < 0 ? "text-red-600" : "text-emerald-600"}`}>{Number(m.quantity) > 0 ? "+" : ""}{qty(m.quantity)}</td>
-                      <td className="text-right">{qty(m.balanceAfter)}</td>
-                      <td className="font-mono text-xs">{m.reference}{m.reason && <div className="font-sans text-stone-500">{m.reason}</div>}</td>
-                      <td>{m.user.fullName}</td>
-                    </tr>
+                    <TableRow key={m.id}>
+                      <TableCell className="pl-6 whitespace-nowrap">{dateTime(m.createdAt)}</TableCell>
+                      <TableCell>{label(m.movementType)}</TableCell>
+                      <TableCell className={`text-right tabular-nums ${Number(m.quantity) < 0 ? "text-red-600" : "text-emerald-600"}`}>{Number(m.quantity) > 0 ? "+" : ""}{qty(m.quantity)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{qty(m.balanceAfter)}</TableCell>
+                      <TableCell>{m.reference}{m.reason && <div className="text-xs text-muted-foreground">{m.reason}</div>}</TableCell>
+                      <TableCell className="pr-6">{m.user.fullName}</TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             )}
-          </Section>
+          </Card>
         </div>
-        <div className="space-y-6">
+        <div className="flex flex-col gap-6">
           {can(user.role, "stock.adjust") && (
-            <Section title="Stock adjustment">
-              <ActionForm action={adjustIngredientStock} className="space-y-3 p-5" resetOnSuccess>
-                <input type="hidden" name="ingredientId" value={ing.id} />
-                <Field label="Type">
-                  <select name="direction" className="input"><option value="remove">Remove stock (spillage, damage, count shortfall)</option><option value="add">Add stock (count surplus)</option></select>
-                </Field>
-                <Field label={`Quantity (${ing.unit})`}><input name="quantity" type="number" step="0.001" min="0.001" className="input" required /></Field>
-                <Field label="Expiry date (for added stock)"><input name="expiryDate" type="date" min={isoDate()} className="input" /></Field>
-                <Field label="Reason"><textarea name="reason" rows={2} className="input" required minLength={5} /></Field>
-                <SubmitButton className="btn-secondary">Record adjustment</SubmitButton>
-                <p className="text-xs text-stone-500">Adjustments are recorded in the audit log with your name and the time.</p>
-              </ActionForm>
-            </Section>
+            <Card>
+              <CardHeader><CardTitle>Stock adjustment</CardTitle><CardDescription>Recorded in the audit log with your name and the time</CardDescription></CardHeader>
+              <CardContent>
+                <ActionForm action={adjustIngredientStock} resetOnSuccess>
+                  <input type="hidden" name="ingredientId" value={ing.id} />
+                  <FieldGroup>
+                    <Field>
+                      <FieldLabel htmlFor="direction">Adjustment</FieldLabel>
+                      <NativeSelect id="direction" name="direction" className="w-full">
+                        <NativeSelectOption value="remove">Remove stock (expired, damaged, count shortfall)</NativeSelectOption>
+                        <NativeSelectOption value="add">Add stock (count surplus)</NativeSelectOption>
+                      </NativeSelect>
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="quantity">Quantity ({ing.unit})</FieldLabel>
+                      <Input id="quantity" name="quantity" type="number" step="0.001" min="0.001" required />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="expiryDate">Expiry date</FieldLabel>
+                      <Input id="expiryDate" name="expiryDate" type="date" min={isoDate()} />
+                      <FieldDescription>Only for stock you are adding</FieldDescription>
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="reason">Reason</FieldLabel>
+                      <Textarea id="reason" name="reason" rows={2} required minLength={5} />
+                    </Field>
+                    <div><SubmitButton variant="outline">Record adjustment</SubmitButton></div>
+                  </FieldGroup>
+                </ActionForm>
+              </CardContent>
+            </Card>
           )}
-          {can(user.role, "ingredients.manage") && <Section title="Edit ingredient"><div className="p-5"><IngredientForm ingredient={ing} suppliers={suppliers} /></div></Section>}
+          {can(user.role, "ingredients.manage") && (
+            <Card>
+              <CardHeader><CardTitle>Ingredient details</CardTitle></CardHeader>
+              <CardContent><IngredientForm ingredient={ing} suppliers={suppliers} compact /></CardContent>
+            </Card>
+          )}
         </div>
       </div>
     </>

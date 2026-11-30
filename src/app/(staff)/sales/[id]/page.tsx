@@ -1,9 +1,10 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { money, dateTime, label } from "@/lib/format";
-import { PageHeader, Section } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export default async function SaleDetail({ params }: { params: Promise<{ id: string }> }) {
   await requirePermission("sales.view");
@@ -13,16 +14,16 @@ export default async function SaleDetail({ params }: { params: Promise<{ id: str
   if (!s) notFound();
   return (
     <>
-      <PageHeader title={`Sale ${s.reference}`} subtitle={`${dateTime(s.saleDate)} · ${s.staff.fullName} · ${label(s.paymentMethod)}`} actions={<Link href="/sales/history" className="btn-secondary">Back</Link>} />
-      <Section title="Items" className="max-w-3xl">
-        <table className="table">
-          <thead><tr><th>Product</th><th className="text-right">Qty</th><th className="text-right">Unit price</th><th className="text-right">Line total</th></tr></thead>
-          <tbody>
-            {s.items.map((i) => <tr key={i.id}><td>{i.product.name}</td><td className="text-right">{i.quantity}</td><td className="text-right">{money(i.unitPrice)}</td><td className="text-right">{money(Number(i.unitPrice) * i.quantity)}</td></tr>)}
-            <tr><td colSpan={3} className="text-right font-semibold">Total</td><td className="text-right text-base font-bold">{money(s.total)}</td></tr>
-          </tbody>
-        </table>
-      </Section>
+      <PageHeader back={{ href: "/sales/history", label: "Sales history" }} title={`Sale ${s.reference}`} description={`${dateTime(s.saleDate)}, recorded by ${s.staff.fullName}, paid by ${label(s.paymentMethod).toLowerCase()}`} />
+      <Card className="max-w-3xl gap-0 py-0">
+        <Table>
+          <TableHeader><TableRow><TableHead className="pl-4">Product</TableHead><TableHead className="text-right">Quantity</TableHead><TableHead className="text-right">Unit price</TableHead><TableHead className="pr-4 text-right">Line total</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {s.items.map((i) => <TableRow key={i.id}><TableCell className="pl-4">{i.product.name}</TableCell><TableCell className="text-right tabular-nums">{i.quantity}</TableCell><TableCell className="text-right tabular-nums">{money(i.unitPrice)}</TableCell><TableCell className="pr-4 text-right tabular-nums">{money(Number(i.unitPrice) * i.quantity)}</TableCell></TableRow>)}
+          </TableBody>
+          <TableFooter><TableRow><TableCell colSpan={3} className="pl-4 text-right">Total</TableCell><TableCell className="pr-4 text-right text-base tabular-nums">{money(s.total)}</TableCell></TableRow></TableFooter>
+        </Table>
+      </Card>
     </>
   );
 }

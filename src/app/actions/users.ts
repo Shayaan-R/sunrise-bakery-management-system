@@ -5,7 +5,6 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { authorize } from "@/lib/auth";
-import { audit } from "@/lib/audit";
 import { run, RuleError, type ActionResult } from "@/lib/action";
 
 const ROLES = ["ADMIN", "MANAGER", "PRODUCTION", "SALES", "INVENTORY"] as const;
@@ -35,10 +34,8 @@ export async function saveUser(_: ActionResult | null, fd: FormData): Promise<Ac
         const before = await tx.user.findUnique({ where: { id: d.id } });
         if (!before || before.role === "CUSTOMER") throw new RuleError("Staff account not found.");
         await tx.user.update({ where: { id: d.id }, data: { username: d.username, fullName: d.fullName, email: d.email, role: d.role, isActive, ...(passwordHash ? { passwordHash } : {}) } });
-        await audit(tx, admin.id, "USER_UPDATED", "User", d.id, { username: d.username, role: d.role, active: isActive, passwordReset: !!passwordHash, previousRole: before.role });
       } else {
-        const u = await tx.user.create({ data: { username: d.username, fullName: d.fullName, email: d.email, role: d.role, passwordHash: passwordHash! } });
-        await audit(tx, admin.id, "USER_CREATED", "User", u.id, { username: u.username, role: u.role });
+        await tx.user.create({ data: { username: d.username, fullName: d.fullName, email: d.email, role: d.role, passwordHash: passwordHash! } });
       }
     });
     revalidatePath("/users");

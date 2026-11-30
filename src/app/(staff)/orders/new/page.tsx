@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { isoDate } from "@/lib/format";
-import { PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
 import { OrderForm } from "@/components/order-form";
+import { Card, CardContent } from "@/components/ui/card";
 import { createStaffOrder } from "@/app/actions/orders";
 
 export default async function NewOrder() {
@@ -14,17 +14,19 @@ export default async function NewOrder() {
   ]);
   return (
     <>
-      <PageHeader title="New customer order" actions={<Link href="/orders" className="btn-secondary">Back</Link>} />
-      <div className="card card-pad max-w-4xl">
-        <OrderForm
-          mode="staff"
-          action={createStaffOrder}
-          customers={customers}
-          minDate={isoDate()}
-          redirectBase="/orders/"
-          products={products.map((p) => ({ id: p.id, code: p.code, name: p.name, price: Number(p.sellingPrice), category: p.category.name, trackStock: p.trackStock, stockQty: p.stockQty }))}
-        />
-      </div>
+      <PageHeader title="New customer order" back={{ href: "/orders", label: "Customer orders" }} />
+      <Card className="max-w-4xl">
+        <CardContent>
+          <OrderForm
+            mode="staff"
+            action={createStaffOrder}
+            customers={customers}
+            minDate={isoDate()}
+            redirectBase="/orders/"
+            products={products.map((p) => ({ id: p.id, code: p.code, name: p.name, price: Number(p.sellingPrice), category: p.category.name, trackStock: p.trackStock }))}
+          />
+        </CardContent>
+      </Card>
     </>
   );
 }

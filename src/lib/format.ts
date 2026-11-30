@@ -38,12 +38,10 @@ export function isoDate(d: Date = new Date()) {
   return z.toISOString().slice(0, 10);
 }
 
+/** READY_FOR_COLLECTION → "Ready for collection" (sentence case for status labels). */
 export function label(enumValue: string) {
-  return enumValue
-    .toLowerCase()
-    .split("_")
-    .map((w) => w[0].toUpperCase() + w.slice(1))
-    .join(" ");
+  const s = enumValue.toLowerCase().split("_").join(" ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /**

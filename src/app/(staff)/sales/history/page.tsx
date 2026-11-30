@@ -1,9 +1,18 @@
 import Link from "next/link";
 import type { PaymentMethod, Prisma } from "@prisma/client";
+import { Store } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { money, dateTime, label, isoDate } from "@/lib/format";
-import { PageHeader, Empty, Stat } from "@/components/ui";
+import { linkClass } from "@/lib/ui";
+import { PageHeader } from "@/components/page-header";
+import { StatCard } from "@/components/stat-card";
+import { EmptyState } from "@/components/empty-state";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export default async function SalesHistory({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; method?: string }> }) {
   await requirePermission("sales.view");
@@ -20,37 +29,40 @@ export default async function SalesHistory({ searchParams }: { searchParams: Pro
   ]);
   return (
     <>
-      <PageHeader title="Sales history" actions={<Link href="/sales" className="btn-primary">New sale</Link>} />
-      <form className="card card-pad mb-4 grid gap-3 sm:grid-cols-[170px_170px_200px_auto]">
-        <input type="date" name="from" defaultValue={from} className="input" aria-label="From" />
-        <input type="date" name="to" defaultValue={to} className="input" aria-label="To" />
-        <select name="method" defaultValue={sp.method ?? ""} className="input"><option value="">All payment methods</option>{["CASH", "CARD", "BANK_TRANSFER", "OTHER"].map((m) => <option key={m} value={m}>{label(m)}</option>)}</select>
-        <button className="btn-secondary">Filter</button>
+      <PageHeader title="Sales history" back={{ href: "/sales", label: "Counter sales" }} />
+      <form className="flex flex-wrap items-center gap-2">
+        <Input type="date" name="from" defaultValue={from} className="w-40" aria-label="From" />
+        <Input type="date" name="to" defaultValue={to} className="w-40" aria-label="To" />
+        <NativeSelect name="method" defaultValue={sp.method ?? ""} aria-label="Payment method">
+          <NativeSelectOption value="">All payment methods</NativeSelectOption>
+          {["CASH", "CARD", "BANK_TRANSFER", "OTHER"].map((m) => <NativeSelectOption key={m} value={m}>{label(m)}</NativeSelectOption>)}
+        </NativeSelect>
+        <Button type="submit" variant="outline">Show</Button>
       </form>
-      <div className="mb-4 grid gap-4 sm:grid-cols-3">
-        <Stat label="Sales" value={agg._count} />
-        <Stat label="Revenue" value={money(agg._sum.total)} />
-        <Stat label="Average sale" value={money(agg._avg.total)} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard label="Sales" value={agg._count} />
+        <StatCard label="Revenue" value={money(agg._sum.total)} />
+        <StatCard label="Average sale" value={money(agg._avg.total)} />
       </div>
-      <div className="card overflow-x-auto">
-        {sales.length === 0 ? <Empty>No sales in this period.</Empty> : (
-          <table className="table">
-            <thead><tr><th>Reference</th><th>Date & time</th><th>Staff</th><th className="text-right">Items</th><th>Payment</th><th className="text-right">Total</th></tr></thead>
-            <tbody>
+      <Card className="gap-0 py-0">
+        {sales.length === 0 ? <EmptyState icon={Store} title="No sales in this period" /> : (
+          <Table>
+            <TableHeader><TableRow><TableHead className="pl-4">Reference</TableHead><TableHead>Date and time</TableHead><TableHead>Staff member</TableHead><TableHead className="text-right">Items</TableHead><TableHead>Payment</TableHead><TableHead className="pr-4 text-right">Total</TableHead></TableRow></TableHeader>
+            <TableBody>
               {sales.map((s) => (
-                <tr key={s.id}>
-                  <td><Link href={`/sales/${s.id}`} className="link font-mono text-xs">{s.reference}</Link></td>
-                  <td>{dateTime(s.saleDate)}</td>
-                  <td>{s.staff.fullName}</td>
-                  <td className="text-right">{s._count.items}</td>
-                  <td>{label(s.paymentMethod)}</td>
-                  <td className="text-right font-medium">{money(s.total)}</td>
-                </tr>
+                <TableRow key={s.id}>
+                  <TableCell className="pl-4"><Link href={`/sales/${s.id}`} className={linkClass}>{s.reference}</Link></TableCell>
+                  <TableCell>{dateTime(s.saleDate)}</TableCell>
+                  <TableCell>{s.staff.fullName}</TableCell>
+                  <TableCell className="text-right tabular-nums">{s._count.items}</TableCell>
+                  <TableCell>{label(s.paymentMethod)}</TableCell>
+                  <TableCell className="pr-4 text-right tabular-nums">{money(s.total)}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </div>
+      </Card>
     </>
   );
 }

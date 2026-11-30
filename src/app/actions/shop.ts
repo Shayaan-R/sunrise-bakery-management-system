@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { authorize } from "@/lib/auth";
 import { run, RuleError, type ActionResult } from "@/lib/action";
+import { getSettings } from "@/lib/settings";
 import { orderLinesSchema, specialSchema, parseCollection, createOrderTx } from "@/lib/orders";
 
 const schema = z.object({ collectionDate: z.string(), collectionTime: z.string(), lines: orderLinesSchema });
@@ -17,7 +18,7 @@ export async function createCustomerOrder(_: ActionResult | null, fd: FormData):
     const d = schema.parse(raw);
     const special = specialSchema.parse(raw);
     const collectionAt = parseCollection(d.collectionDate, d.collectionTime);
-    if (collectionAt.getTime() - Date.now() < 24 * 3600 * 1000) throw new RuleError("Online orders need at least 24 hours' notice. For sooner collection, please call the bakery.");
+    if (!(await getSettings()).customerAccessEnabled) throw new RuleError("Online ordering is turned off at the moment.");
     const customer = await prisma.customer.findUnique({ where: { userId: user.id } });
     if (!customer) throw new RuleError("Your customer profile could not be found.");
     const order = await prisma.$transaction((tx) => createOrderTx(tx, { customerId: customer.id, collectionAt, lines: d.lines, special, createdById: null, actorId: user.id }));

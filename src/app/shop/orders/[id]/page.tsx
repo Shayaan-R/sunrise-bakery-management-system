@@ -1,11 +1,14 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CircleAlert } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
-import { money, dateTime, label } from "@/lib/format";
-import { PageHeader, Section, StatusBadge, Alert } from "@/components/ui";
-
-const FLOW = ["RECEIVED", "CONFIRMED", "IN_PREPARATION", "READY_FOR_COLLECTION", "COLLECTED"];
+import { money, dateTime } from "@/lib/format";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
+import { OrderProgress } from "@/components/order-progress";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export default async function MyOrder({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePermission("shop.use");
@@ -14,25 +17,31 @@ export default async function MyOrder({ params }: { params: Promise<{ id: string
   // Customers can only see their own orders.
   const o = await prisma.customerOrder.findFirst({ where: { id, customer: { userId: user.id } }, include: { items: { include: { product: true } } } });
   if (!o) notFound();
-  const step = FLOW.indexOf(o.status);
   return (
     <>
-      <PageHeader title={`Order ${o.reference}`} subtitle={`Collection ${dateTime(o.collectionAt)}`} actions={<><Link href="/shop/orders" className="btn-secondary">Back</Link><StatusBadge status={o.status} /></>} />
-      {o.status === "CANCELLED" ? <div className="mb-6"><Alert tone="red" title="This order was cancelled">{o.cancellationReason}</Alert></div> : (
-        <ol className="card card-pad mb-6 grid grid-cols-5 gap-2 text-center text-xs">
-          {FLOW.map((s, i) => <li key={s} className={`rounded-lg px-2 py-2 font-medium ${i < step ? "bg-emerald-50 text-emerald-700" : i === step ? "bg-brand-600 text-white" : "bg-stone-100 text-stone-500"}`}>{label(s)}</li>)}
-        </ol>
+      <PageHeader back={{ href: "/shop/orders", label: "My orders" }} title={`Order ${o.reference}`} description={`Collection ${dateTime(o.collectionAt)}`} actions={<StatusBadge status={o.status} />} />
+      {o.status === "CANCELLED" ? (
+        <Alert variant="destructive"><CircleAlert /><AlertTitle>This order was cancelled</AlertTitle><AlertDescription>{o.cancellationReason}</AlertDescription></Alert>
+      ) : <OrderProgress status={o.status} />}
+      <Card className="max-w-3xl gap-0 py-0">
+        <Table>
+          <TableHeader><TableRow><TableHead className="pl-4">Product</TableHead><TableHead className="text-right">Quantity</TableHead><TableHead className="text-right">Price</TableHead><TableHead className="pr-4 text-right">Total</TableHead></TableRow></TableHeader>
+          <TableBody>{o.items.map((i) => <TableRow key={i.id}><TableCell className="pl-4">{i.product.name}</TableCell><TableCell className="text-right tabular-nums">{i.quantity}</TableCell><TableCell className="text-right tabular-nums">{money(i.unitPrice)}</TableCell><TableCell className="pr-4 text-right tabular-nums">{money(Number(i.unitPrice) * i.quantity)}</TableCell></TableRow>)}</TableBody>
+          <TableFooter><TableRow><TableCell colSpan={3} className="pl-4 text-right">Total, paid on collection</TableCell><TableCell className="pr-4 text-right tabular-nums">{money(o.totalCost)}</TableCell></TableRow></TableFooter>
+        </Table>
+      </Card>
+      {o.isSpecial && (
+        <Card className="max-w-3xl">
+          <CardHeader><CardTitle>Your design</CardTitle></CardHeader>
+          <CardContent>
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <div><dt className="text-muted-foreground">Size</dt><dd>{o.cakeSize}</dd></div>
+              <div><dt className="text-muted-foreground">Flavour</dt><dd>{o.flavour}</dd></div>
+              <div className="sm:col-span-2"><dt className="text-muted-foreground">Design notes</dt><dd>{o.designNotes}</dd></div>
+            </dl>
+          </CardContent>
+        </Card>
       )}
-      <Section title="Items" className="max-w-3xl">
-        <table className="table">
-          <thead><tr><th>Product</th><th className="text-right">Qty</th><th className="text-right">Price</th><th className="text-right">Total</th></tr></thead>
-          <tbody>
-            {o.items.map((i) => <tr key={i.id}><td>{i.product.name}</td><td className="text-right">{i.quantity}</td><td className="text-right">{money(i.unitPrice)}</td><td className="text-right">{money(Number(i.unitPrice) * i.quantity)}</td></tr>)}
-            <tr><td colSpan={3} className="text-right font-semibold">Total (pay on collection)</td><td className="text-right font-bold">{money(o.totalCost)}</td></tr>
-          </tbody>
-        </table>
-        {o.isSpecial && <div className="border-t border-stone-100 p-5 text-sm"><strong>Your design:</strong> {o.cakeSize} · {o.flavour} · {o.designNotes}</div>}
-      </Section>
     </>
   );
 }

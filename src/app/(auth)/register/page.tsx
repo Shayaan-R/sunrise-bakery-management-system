@@ -1,28 +1,73 @@
 import Link from "next/link";
-import { ActionForm, SubmitButton } from "@/components/form";
-import { Field } from "@/components/ui";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { ActionForm, SubmitButton } from "@/components/action-form";
 import { registerCustomer } from "@/app/actions/auth";
+import { getSettings } from "@/lib/settings";
 
-export default function RegisterPage() {
+export default async function RegisterPage() {
+  const { customerAccessEnabled } = await getSettings();
+  if (!customerAccessEnabled) {
+    return (
+      <Card>
+        <CardHeader className="text-center">
+          <CardTitle className="text-xl">Online ordering is not available</CardTitle>
+          <CardDescription>The bakery has turned off customer accounts. Please call or visit the bakery to place an order.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button variant="outline" className="w-full" asChild><Link href="/login">Back to sign in</Link></Button>
+        </CardContent>
+      </Card>
+    );
+  }
   return (
-    <>
-      <h2 className="mb-4 text-lg font-semibold">Create a customer account</h2>
-      <ActionForm action={registerCustomer} className="space-y-3">
-        <Field label="Full name"><input name="fullName" className="input" required /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Phone"><input name="phone" className="input" placeholder="+960 7xx xxxx" required /></Field>
-          <Field label="Email"><input name="email" type="email" className="input" required /></Field>
-        </div>
-        <Field label="Username"><input name="username" className="input" autoComplete="username" required /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Password"><input name="password" type="password" className="input" autoComplete="new-password" required minLength={8} /></Field>
-          <Field label="Confirm password"><input name="confirm" type="password" className="input" autoComplete="new-password" required /></Field>
-        </div>
-        <SubmitButton className="btn-primary w-full" pendingText="Creating…">Create account</SubmitButton>
-      </ActionForm>
-      <p className="mt-5 text-center text-sm text-stone-500">
-        Already registered? <Link href="/login" className="link">Sign in</Link>
-      </p>
-    </>
+    <Card>
+      <CardHeader className="text-center">
+        <CardTitle className="text-xl">Create a customer account</CardTitle>
+        <CardDescription>Order cakes and bakery items for collection</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ActionForm action={registerCustomer}>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="fullName">Full name</FieldLabel>
+              <Input id="fullName" name="fullName" autoComplete="name" required />
+            </Field>
+            <div className="grid grid-cols-2 gap-4">
+              <Field>
+                <FieldLabel htmlFor="phone">Phone</FieldLabel>
+                <Input id="phone" name="phone" autoComplete="tel" placeholder="+960 7xx xxxx" required />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="email">Email</FieldLabel>
+                <Input id="email" name="email" type="email" autoComplete="email" required />
+              </Field>
+            </div>
+            <Field>
+              <FieldLabel htmlFor="username">Username</FieldLabel>
+              <Input id="username" name="username" autoComplete="username" required />
+            </Field>
+            <div className="grid grid-cols-2 gap-4">
+              <Field>
+                <FieldLabel htmlFor="password">Password</FieldLabel>
+                <Input id="password" name="password" type="password" autoComplete="new-password" minLength={8} required />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="confirm">Confirm password</FieldLabel>
+                <Input id="confirm" name="confirm" type="password" autoComplete="new-password" required />
+              </Field>
+            </div>
+            <Field>
+              <SubmitButton className="w-full">Create account</SubmitButton>
+              <FieldDescription className="text-center">
+                Already registered? <Link href="/login">Sign in</Link>
+              </FieldDescription>
+            </Field>
+          </FieldGroup>
+        </ActionForm>
+      </CardContent>
+    </Card>
   );
 }

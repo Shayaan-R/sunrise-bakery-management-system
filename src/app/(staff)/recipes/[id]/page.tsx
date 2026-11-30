@@ -1,10 +1,12 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { qty } from "@/lib/format";
-import { PageHeader, Section, Badge } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
+import { Indicator } from "@/components/status-badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RecipeForm } from "../recipe-form";
 
 export default async function RecipeDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -17,34 +19,40 @@ export default async function RecipeDetail({ params }: { params: Promise<{ id: s
   const [products, ingredients] = manage
     ? await Promise.all([
         prisma.product.findMany({ where: { isActive: true }, orderBy: { code: "asc" }, select: { id: true, name: true, code: true } }),
-        prisma.ingredient.findMany({ where: { isActive: true }, orderBy: { code: "asc" }, select: { id: true, name: true, code: true, unit: true } }),
+        prisma.ingredient.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, code: true, unit: true } }),
       ])
     : [[], []];
   return (
     <>
-      <PageHeader title={recipe.name} subtitle={`${recipe.product.code} · ${recipe.product.name} · yields ${recipe.standardYield} units`} actions={<><Link href="/recipes" className="btn-secondary">Back</Link>{recipe.isActive ? <Badge tone="green">Active</Badge> : <Badge>Superseded</Badge>}</>} />
+      <PageHeader
+        back={{ href: "/recipes", label: "Recipes" }}
+        title={recipe.name}
+        description={`For ${recipe.product.name}. One run makes ${recipe.standardYield} units.`}
+        actions={recipe.isActive ? <Indicator tone="good">Active</Indicator> : <Indicator>Replaced</Indicator>}
+      />
       <div className="grid gap-6 xl:grid-cols-[1fr_1.4fr]">
-        <Section title="Ingredients per standard yield">
-          <table className="table">
-            <thead><tr><th>Ingredient</th><th className="text-right">Quantity</th><th className="text-right">Per unit</th></tr></thead>
-            <tbody>
+        <Card className="h-fit gap-0 pb-0">
+          <CardHeader className="pb-4"><CardTitle>Ingredients per standard yield</CardTitle></CardHeader>
+          <Table>
+            <TableHeader><TableRow><TableHead className="pl-6">Ingredient</TableHead><TableHead className="text-right">Quantity</TableHead><TableHead className="pr-6 text-right">Per unit</TableHead></TableRow></TableHeader>
+            <TableBody>
               {recipe.ingredients.map((ri) => (
-                <tr key={ri.id}>
-                  <td>{ri.ingredient.name}</td>
-                  <td className="text-right">{qty(ri.quantity, ri.ingredient.unit)}</td>
-                  <td className="text-right text-stone-500">{qty(Math.round((Number(ri.quantity) / recipe.standardYield) * 1000) / 1000, ri.ingredient.unit)}</td>
-                </tr>
+                <TableRow key={ri.id}>
+                  <TableCell className="pl-6">{ri.ingredient.name}</TableCell>
+                  <TableCell className="text-right tabular-nums">{qty(ri.quantity, ri.ingredient.unit)}</TableCell>
+                  <TableCell className="pr-6 text-right tabular-nums text-muted-foreground">{qty(Math.round((Number(ri.quantity) / recipe.standardYield) * 1000) / 1000, ri.ingredient.unit)}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-          {recipe.instructions && <p className="border-t border-stone-100 p-5 text-sm text-stone-600">{recipe.instructions}</p>}
-        </Section>
+            </TableBody>
+          </Table>
+        </Card>
         {manage && (
-          <Section title="Edit recipe">
-            <div className="p-5">
-              <RecipeForm products={products} ingredients={ingredients} recipe={{ id: recipe.id, productId: recipe.productId, name: recipe.name, standardYield: recipe.standardYield, instructions: recipe.instructions, lines: recipe.ingredients.map((i) => ({ ingredientId: i.ingredientId, quantity: Number(i.quantity) })) }} />
-            </div>
-          </Section>
+          <Card>
+            <CardHeader><CardTitle>Edit recipe</CardTitle></CardHeader>
+            <CardContent>
+              <RecipeForm products={products} ingredients={ingredients} recipe={{ id: recipe.id, productId: recipe.productId, name: recipe.name, standardYield: recipe.standardYield, lines: recipe.ingredients.map((i) => ({ ingredientId: i.ingredientId, quantity: Number(i.quantity) })) }} />
+            </CardContent>
+          </Card>
         )}
       </div>
     </>

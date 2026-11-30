@@ -1,24 +1,47 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { can, ROLE_LABELS, type Permission } from "@/lib/permissions";
 import { lowStockIngredients, expiringBatches } from "@/lib/alerts";
-import { prisma } from "@/lib/db";
-import { NavLinks, type NavItem } from "@/components/nav";
-import { logout } from "@/app/actions/auth";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { AppSidebar, type NavGroup } from "@/components/app-sidebar";
+import { SiteHeader } from "@/components/site-header";
 
-const NAV: (NavItem & { perm: Permission })[] = [
-  { href: "/dashboard", label: "Dashboard", icon: "▦", perm: "dashboard.view" },
-  { href: "/products", label: "Products", icon: "🥐", perm: "products.view" },
-  { href: "/ingredients", label: "Ingredients", icon: "🧂", perm: "ingredients.view" },
-  { href: "/deliveries", label: "Deliveries", icon: "🚚", perm: "deliveries.receive" },
-  { href: "/suppliers", label: "Suppliers", icon: "🏭", perm: "suppliers.view" },
-  { href: "/recipes", label: "Recipes", icon: "📋", perm: "recipes.view" },
-  { href: "/production", label: "Production", icon: "🔥", perm: "production.view" },
-  { href: "/orders", label: "Orders", icon: "🧾", perm: "orders.view" },
-  { href: "/sales", label: "Counter Sales", icon: "💵", perm: "sales.record" },
-  { href: "/reports", label: "Reports", icon: "📈", perm: "reports.view" },
-  { href: "/users", label: "Users", icon: "👥", perm: "users.manage" },
-  { href: "/audit", label: "Audit Log", icon: "🛡", perm: "audit.view" },
+type Item = { href: string; label: string; icon: string; perm: Permission };
+const NAV: { label?: string; items: Item[] }[] = [
+  { items: [{ href: "/dashboard", label: "Dashboard", icon: "dashboard", perm: "dashboard.view" }] },
+  {
+    label: "Catalogue and stock",
+    items: [
+      { href: "/products", label: "Products", icon: "products", perm: "products.view" },
+      { href: "/ingredients", label: "Ingredients", icon: "ingredients", perm: "ingredients.view" },
+      { href: "/deliveries", label: "Deliveries", icon: "deliveries", perm: "deliveries.receive" },
+      { href: "/suppliers", label: "Suppliers", icon: "suppliers", perm: "suppliers.view" },
+    ],
+  },
+  {
+    label: "Production",
+    items: [
+      { href: "/production", label: "Production", icon: "production", perm: "production.view" },
+      { href: "/recipes", label: "Recipes", icon: "recipes", perm: "recipes.view" },
+    ],
+  },
+  {
+    label: "Sales",
+    items: [
+      { href: "/sales", label: "Counter sales", icon: "sales", perm: "sales.record" },
+      { href: "/orders", label: "Customer orders", icon: "orders", perm: "orders.view" },
+    ],
+  },
+  {
+    label: "Administration",
+    items: [
+      { href: "/reports", label: "Reports", icon: "reports", perm: "reports.view" },
+      { href: "/users", label: "Users", icon: "users", perm: "users.manage" },
+      { href: "/settings", label: "System settings", icon: "settings", perm: "settings.manage" },
+      { href: "/audit", label: "Audit log", icon: "audit", perm: "audit.view" },
+    ],
+  },
 ];
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
@@ -26,44 +49,23 @@ export default async function StaffLayout({ children }: { children: React.ReactN
   if (!user) redirect("/login");
   if (user.role === "CUSTOMER") redirect("/shop");
 
-  const showStock = can(user.role, "ingredients.view");
-  const [low, expiring, pendingOrders] = await Promise.all([
-    showStock ? lowStockIngredients() : Promise.resolve([]),
-    showStock ? expiringBatches() : Promise.resolve([]),
-    can(user.role, "orders.view") ? prisma.customerOrder.count({ where: { status: { in: ["RECEIVED", "CONFIRMED"] } } }) : Promise.resolve(0),
-  ]);
+  // Low-stock / expiry warnings for the users who look after stock (badge on "Ingredients").
+  const warn = can(user.role, "ingredients.view") ? (await lowStockIngredients()).length + (await expiringBatches()).length : 0;
+  const groups: NavGroup[] = NAV.map((g) => ({
+    label: g.label,
+    items: g.items
+      .filter((i) => can(user.role, i.perm))
+      .map((i) => ({ href: i.href, label: i.label, icon: i.icon, badge: i.href === "/ingredients" ? warn : undefined })),
+  })).filter((g) => g.items.length > 0);
 
-  const items = NAV.filter((n) => can(user.role, n.perm)).map((n) => ({
-    href: n.href,
-    label: n.label,
-    icon: n.icon,
-    badge: n.href === "/ingredients" ? low.length + expiring.length : n.href === "/orders" ? pendingOrders : undefined,
-  }));
-
+  const sidebarOpen = (await cookies()).get("sidebar_state")?.value !== "false";
   return (
-    <div className="flex min-h-screen">
-      <aside className="w-60 shrink-0 bg-brand-900 print:hidden">
-        <div className="sticky top-0 flex h-screen flex-col px-3 py-5">
-        <div className="mb-6 flex items-center gap-2 px-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500 text-lg text-white">☀</div>
-          <div>
-            <div className="text-sm font-bold text-white">Sunrise Bakery</div>
-            <div className="text-xs text-brand-200">Management System</div>
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto">
-          <NavLinks items={items} />
-        </div>
-        <div className="mt-4 border-t border-white/10 px-2 pt-4">
-          <div className="text-sm font-medium text-white">{user.fullName}</div>
-          <div className="text-xs text-brand-200">{ROLE_LABELS[user.role]}</div>
-          <form action={logout}>
-            <button className="mt-3 w-full rounded-lg border border-white/20 px-3 py-1.5 text-xs text-stone-200 hover:bg-white/10">Sign out</button>
-          </form>
-        </div>
-        </div>
-      </aside>
-      <main className="min-w-0 flex-1 p-6 lg:p-8">{children}</main>
-    </div>
+    <SidebarProvider defaultOpen={sidebarOpen}>
+      <AppSidebar groups={groups} user={{ name: user.fullName, role: ROLE_LABELS[user.role] }} />
+      <SidebarInset>
+        <SiteHeader groups={groups} />
+        <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">{children}</div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

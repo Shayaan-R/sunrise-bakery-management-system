@@ -6,10 +6,12 @@ import { isoDate, toNum, dbDate } from "./format";
 export type Range = { from: Date; to: Date };
 
 /** Parses ?from=&to= into an inclusive local-date range (default: last `days` days). */
-export function parseRange(sp: { from?: string; to?: string }, days = 30): Range & { fromStr: string; toStr: string } {
-  const toStr = sp.to && /^\d{4}-\d{2}-\d{2}$/.test(sp.to) ? sp.to : isoDate();
+export function parseRange(sp: { from?: string; to?: string }, days = 30, daysAhead = 0): Range & { fromStr: string; toStr: string } {
+  const ahead = new Date();
+  ahead.setDate(ahead.getDate() + daysAhead);
+  const toStr = sp.to && /^\d{4}-\d{2}-\d{2}$/.test(sp.to) ? sp.to : isoDate(ahead);
   const d = new Date(toStr + "T00:00:00");
-  d.setDate(d.getDate() - (days - 1));
+  d.setDate(d.getDate() - (days - 1) - daysAhead);
   const fromStr = sp.from && /^\d{4}-\d{2}-\d{2}$/.test(sp.from) ? sp.from : isoDate(d);
   return { from: new Date(fromStr + "T00:00:00"), to: new Date(toStr + "T23:59:59.999"), fromStr, toStr };
 }
@@ -88,24 +90,21 @@ export async function productionReport(r: Range, categoryId?: number, status?: P
   return { batches, summary: [...byProduct.values()].sort((a, b) => b.waste / Math.max(1, b.actual) - a.waste / Math.max(1, a.actual)) };
 }
 
+/** Waste recorded in production (damaged/wasted units) and ingredient stock written off by adjustments. */
 export async function wastageReport(r: Range, categoryId?: number) {
-  const [production, productWaste, ingredientWaste] = await Promise.all([
+  const [production, ingredientWaste] = await Promise.all([
     productionReport(r, categoryId, "COMPLETED"),
-    prisma.stockMovement.findMany({
-      where: { movementType: "WASTE", itemType: "PRODUCT", createdAt: { gte: r.from, lte: r.to }, ...(categoryId ? { product: { categoryId } } : {}) },
-      include: { product: true, user: true }, orderBy: { createdAt: "desc" },
-    }),
     prisma.stockMovement.findMany({
       where: { movementType: { in: ["WASTE", "ADJUSTMENT"] }, itemType: "INGREDIENT", quantity: { lt: 0 }, createdAt: { gte: r.from, lte: r.to } },
       include: { ingredient: true, user: true }, orderBy: { createdAt: "desc" },
     }),
   ]);
-  return { production: production.summary, productWaste, ingredientWaste };
+  return { production: production.summary, ingredientWaste };
 }
 
-export async function deliveriesReport(r: Range, supplierId?: number) {
+export async function deliveriesReport(r: Range) {
   return prisma.ingredientDelivery.findMany({
-    where: { deliveryDate: { gte: dbDate(isoDate(r.from)), lte: dbDate(isoDate(r.to)) }, ...(supplierId ? { supplierId } : {}) },
+    where: { deliveryDate: { gte: dbDate(isoDate(r.from)), lte: dbDate(isoDate(r.to)) } },
     include: { supplier: true, receivedBy: true, batches: { include: { ingredient: true } } },
     orderBy: { deliveryDate: "desc" },
   });

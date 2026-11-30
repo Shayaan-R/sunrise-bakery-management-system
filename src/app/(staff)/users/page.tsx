@@ -1,10 +1,19 @@
 import Link from "next/link";
+import { Pencil } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
-import { ROLE_LABELS, PERMISSIONS } from "@/lib/permissions";
+import { ROLE_LABELS } from "@/lib/permissions";
 import { date } from "@/lib/format";
-import { PageHeader, Section, Badge, Field } from "@/components/ui";
-import { ActionForm, SubmitButton } from "@/components/form";
+import { PageHeader } from "@/components/page-header";
+import { Indicator } from "@/components/status-badge";
+import { ActionForm, SubmitButton } from "@/components/action-form";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { saveUser } from "@/app/actions/users";
 
 const STAFF_ROLES = ["ADMIN", "MANAGER", "PRODUCTION", "SALES", "INVENTORY"] as const;
@@ -20,59 +29,63 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="User accounts & roles" subtitle={`${users.length} staff accounts · ${customers} customer accounts`} />
-      <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
-        <Section title="Staff accounts">
-          <table className="table">
-            <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Created</th><th>Status</th><th /></tr></thead>
-            <tbody>
+      <PageHeader title="User accounts and roles" description={`${users.length} staff accounts and ${customers} customer accounts`} />
+      <div className="grid items-start gap-6 xl:grid-cols-[2fr_1fr]">
+        <Card className="gap-0 py-0">
+          <Table>
+            <TableHeader><TableRow><TableHead className="pl-4">Name</TableHead><TableHead>Username</TableHead><TableHead>Role</TableHead><TableHead>Created</TableHead><TableHead>Account</TableHead><TableHead className="pr-4" /></TableRow></TableHeader>
+            <TableBody>
               {users.map((u) => (
-                <tr key={u.id}>
-                  <td className="font-medium">{u.fullName}{u.id === me.id && <span className="text-xs text-stone-500"> (you)</span>}<div className="text-xs text-stone-500">{u.email}</div></td>
-                  <td className="font-mono text-xs">{u.username}</td>
-                  <td>{ROLE_LABELS[u.role]}</td>
-                  <td>{date(u.createdAt)}</td>
-                  <td>{u.isActive ? <Badge tone="green">Active</Badge> : <Badge tone="red">Deactivated</Badge>}</td>
-                  <td><Link href={`/users?edit=${u.id}`} className="link text-xs">Edit</Link></td>
-                </tr>
+                <TableRow key={u.id}>
+                  <TableCell className="pl-4 font-medium">{u.fullName}{u.id === me.id && <span className="font-normal text-muted-foreground"> (you)</span>}<div className="text-xs font-normal text-muted-foreground">{u.email}</div></TableCell>
+                  <TableCell>{u.username}</TableCell>
+                  <TableCell>{ROLE_LABELS[u.role]}</TableCell>
+                  <TableCell>{date(u.createdAt)}</TableCell>
+                  <TableCell>{u.isActive ? <Indicator tone="good">Active</Indicator> : <Indicator tone="bad">Deactivated</Indicator>}</TableCell>
+                  <TableCell className="pr-4 text-right"><Button variant="ghost" size="icon-sm" asChild><Link href={`/users?edit=${u.id}`} aria-label={`Edit ${u.fullName}`}><Pencil /></Link></Button></TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </Section>
-        <Section title={editing ? `Edit ${editing.fullName}` : "Create staff account"} actions={editing && <Link href="/users" className="link text-xs">Cancel</Link>}>
-          <ActionForm key={editing?.id ?? "new"} action={saveUser} className="space-y-3 p-5" resetOnSuccess={!editing}>
-            {editing && <input type="hidden" name="id" value={editing.id} />}
-            <Field label="Full name"><input name="fullName" className="input" defaultValue={editing?.fullName} required /></Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Username"><input name="username" className="input" defaultValue={editing?.username} required /></Field>
-              <Field label="Role">
-                <select name="role" className="input" defaultValue={editing?.role ?? ""} required>
-                  <option value="" disabled>Select…</option>
-                  {STAFF_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-                </select>
-              </Field>
-            </div>
-            <Field label="Email"><input name="email" type="email" className="input" defaultValue={editing?.email ?? ""} /></Field>
-            <Field label={editing ? "New password (leave blank to keep)" : "Initial password"} hint="At least 8 characters with a letter and a number. Stored as a bcrypt hash.">
-              <input name="password" type="password" className="input" autoComplete="new-password" required={!editing} />
-            </Field>
-            {editing && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isActive" defaultChecked={editing.isActive} /> Account active</label>}
-            <SubmitButton>{editing ? "Save account" : "Create account"}</SubmitButton>
-          </ActionForm>
-        </Section>
+            </TableBody>
+          </Table>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>{editing ? `Edit ${editing.fullName}` : "Create a staff account"}</CardTitle>
+            {editing && <CardAction><Button variant="ghost" size="sm" asChild><Link href="/users">Cancel</Link></Button></CardAction>}
+          </CardHeader>
+          <CardContent>
+            <ActionForm key={editing?.id ?? "new"} action={saveUser} resetOnSuccess={!editing}>
+              {editing && <input type="hidden" name="id" value={editing.id} />}
+              <FieldGroup>
+                <Field><FieldLabel htmlFor="fullName">Full name</FieldLabel><Input id="fullName" name="fullName" defaultValue={editing?.fullName} required /></Field>
+                <div className="grid grid-cols-2 gap-4">
+                  <Field><FieldLabel htmlFor="username">Username</FieldLabel><Input id="username" name="username" defaultValue={editing?.username} required /></Field>
+                  <Field>
+                    <FieldLabel htmlFor="role">Role</FieldLabel>
+                    <NativeSelect id="role" name="role" className="w-full" defaultValue={editing?.role ?? ""} required>
+                      <NativeSelectOption value="" disabled>Choose a role</NativeSelectOption>
+                      {STAFF_ROLES.map((r) => <NativeSelectOption key={r} value={r}>{ROLE_LABELS[r]}</NativeSelectOption>)}
+                    </NativeSelect>
+                  </Field>
+                </div>
+                <Field><FieldLabel htmlFor="email">Email</FieldLabel><Input id="email" name="email" type="email" defaultValue={editing?.email ?? ""} /></Field>
+                <Field>
+                  <FieldLabel htmlFor="password">{editing ? "New password" : "Password"}</FieldLabel>
+                  <Input id="password" name="password" type="password" autoComplete="new-password" required={!editing} />
+                  <FieldDescription>{editing ? "Leave blank to keep the current password. " : ""}At least 8 characters, with a letter and a number.</FieldDescription>
+                </Field>
+                {editing && (
+                  <Field orientation="horizontal">
+                    <Checkbox id="isActive" name="isActive" defaultChecked={editing.isActive} />
+                    <FieldLabel htmlFor="isActive" className="font-normal">Account active</FieldLabel>
+                  </Field>
+                )}
+                <div><SubmitButton>{editing ? "Save account" : "Create account"}</SubmitButton></div>
+              </FieldGroup>
+            </ActionForm>
+          </CardContent>
+        </Card>
       </div>
-      <Section title="Role permissions" className="mt-6">
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead><tr><th>Permission</th>{STAFF_ROLES.map((r) => <th key={r} className="text-center">{ROLE_LABELS[r]}</th>)}</tr></thead>
-            <tbody>
-              {Object.entries(PERMISSIONS).filter(([k]) => k !== "shop.use").map(([k, roles]) => (
-                <tr key={k}><td className="font-mono text-xs">{k}</td>{STAFF_ROLES.map((r) => <td key={r} className="text-center">{(roles as readonly string[]).includes(r) ? <span className="text-emerald-600">✓</span> : <span className="text-stone-300">—</span>}</td>)}</tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Section>
     </>
   );
 }

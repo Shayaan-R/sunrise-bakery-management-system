@@ -1,8 +1,15 @@
 import Link from "next/link";
+import { ClipboardList, Plus } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { PageHeader, Badge, Empty } from "@/components/ui";
+import { linkClass } from "@/lib/ui";
+import { PageHeader } from "@/components/page-header";
+import { Indicator } from "@/components/status-badge";
+import { EmptyState } from "@/components/empty-state";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export default async function RecipesPage() {
   const user = await requirePermission("recipes.view");
@@ -12,26 +19,26 @@ export default async function RecipesPage() {
   });
   return (
     <>
-      <PageHeader title="Production recipes" subtitle="Ingredients required for a standard quantity of each product" actions={can(user.role, "recipes.manage") && <Link href="/recipes/new" className="btn-primary">+ New recipe</Link>} />
-      <div className="card overflow-x-auto">
-        {recipes.length === 0 ? <Empty>No recipes yet.</Empty> : (
-          <table className="table">
-            <thead><tr><th>Recipe</th><th>Product</th><th>Category</th><th className="text-right">Standard yield</th><th className="text-right">Ingredients</th><th>Status</th></tr></thead>
-            <tbody>
+      <PageHeader title="Production recipes" description="Ingredients needed to make a standard quantity of each product" actions={can(user.role, "recipes.manage") && <Button asChild><Link href="/recipes/new"><Plus data-icon="inline-start" />New recipe</Link></Button>} />
+      <Card className="gap-0 py-0">
+        {recipes.length === 0 ? <EmptyState icon={ClipboardList} title="No recipes yet" /> : (
+          <Table>
+            <TableHeader><TableRow><TableHead className="pl-4">Recipe</TableHead><TableHead>Product</TableHead><TableHead>Category</TableHead><TableHead className="text-right">Standard yield</TableHead><TableHead className="text-right">Ingredients</TableHead><TableHead className="pr-4">Status</TableHead></TableRow></TableHeader>
+            <TableBody>
               {recipes.map((r) => (
-                <tr key={r.id} className={r.isActive ? "" : "opacity-60"}>
-                  <td><Link href={`/recipes/${r.id}`} className="link">{r.name}</Link></td>
-                  <td>{r.product.code} · {r.product.name}</td>
-                  <td>{r.product.category.name}</td>
-                  <td className="text-right">{r.standardYield}</td>
-                  <td className="text-right">{r._count.ingredients}</td>
-                  <td>{r.isActive ? <Badge tone="green">Active</Badge> : <Badge>Superseded</Badge>}</td>
-                </tr>
+                <TableRow key={r.id} className={r.isActive ? "" : "text-muted-foreground"}>
+                  <TableCell className="pl-4"><Link href={`/recipes/${r.id}`} className={linkClass}>{r.name}</Link></TableCell>
+                  <TableCell>{r.product.name}</TableCell>
+                  <TableCell>{r.product.category.name}</TableCell>
+                  <TableCell className="text-right tabular-nums">{r.standardYield}</TableCell>
+                  <TableCell className="text-right tabular-nums">{r._count.ingredients}</TableCell>
+                  <TableCell className="pr-4">{r.isActive ? <Indicator tone="good">Active</Indicator> : <Indicator>Replaced</Indicator>}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </div>
+      </Card>
     </>
   );
 }

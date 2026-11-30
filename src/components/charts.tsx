@@ -1,75 +1,50 @@
 "use client";
 
-import { useState } from "react";
+import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts";
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 
-const BAR = "#b5701f"; // single-series colour, validated for contrast on white
+const revenueConfig = { revenue: { label: "Revenue", color: "var(--chart-2)" } } satisfies ChartConfig;
 
-/** Single-series column chart with hover tooltip. Labels only the peak value to keep it readable. */
-export function ColumnChart({ data, height = 200, prefix = "", suffix = "", ariaLabel }: { data: { label: string; value: number; sub?: string }[]; height?: number; prefix?: string; suffix?: string; ariaLabel: string }) {
-  const format = (n: number) => `${prefix}${n.toLocaleString()}${suffix}`;
-  const [hover, setHover] = useState<number | null>(null);
-  const max = Math.max(1, ...data.map((d) => d.value));
-  const ticks = [0, 0.5, 1].map((t) => t * max);
-  const peak = data.findIndex((d) => d.value === max);
-  const W = 640, padL = 56, padB = 22, padT = 18;
-  const innerW = W - padL - 8, innerH = height - padB - padT;
-  const slot = innerW / Math.max(1, data.length);
-  const bw = Math.min(24, slot - 2);
-  const every = Math.ceil(data.length / 10);
+/** Single-series column chart of revenue per day or month, with hover tooltips. */
+export function RevenueChart({ data, className }: { data: { label: string; revenue: number; sales: number }[]; className?: string }) {
   return (
-    <div className="relative">
-      <svg viewBox={`0 0 ${W} ${height}`} className="w-full" role="img" aria-label={ariaLabel} onMouseLeave={() => setHover(null)}>
-        {ticks.map((t) => {
-          const y = padT + innerH - (t / max) * innerH;
-          return (
-            <g key={t}>
-              <line x1={padL} x2={W - 8} y1={y} y2={y} stroke="#e7e5e4" strokeWidth={1} />
-              <text x={padL - 6} y={y + 3} textAnchor="end" fontSize={10} fill="#78716c">{format(Math.round(t))}</text>
-            </g>
-          );
-        })}
-        {data.map((d, i) => {
-          const h = (d.value / max) * innerH;
-          const x = padL + i * slot + (slot - bw) / 2;
-          const y = padT + innerH - h;
-          const r = Math.min(4, h);
-          return (
-            <g key={i} onMouseEnter={() => setHover(i)}>
-              <rect x={padL + i * slot} y={padT} width={slot} height={innerH} fill="transparent" />
-              {h > 0 && <path d={`M${x},${padT + innerH} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${padT + innerH} Z`} fill={BAR} opacity={hover === null || hover === i ? 1 : 0.45} />}
-              {i === peak && <text x={x + bw / 2} y={y - 4} textAnchor="middle" fontSize={10} fontWeight={600} fill="#44403c">{format(d.value)}</text>}
-              {i % every === 0 && <text x={x + bw / 2} y={height - 6} textAnchor="middle" fontSize={10} fill="#78716c">{d.label}</text>}
-            </g>
-          );
-        })}
-      </svg>
-      {hover !== null && (
-        <div className="pointer-events-none absolute top-0 rounded-md border border-stone-200 bg-white px-2.5 py-1.5 text-xs shadow" style={{ left: `${((padL + hover * slot + slot / 2) / W) * 100}%`, transform: "translateX(-50%)" }}>
-          <div className="font-semibold">{data[hover].label}</div>
-          <div>{format(data[hover].value)}</div>
-          {data[hover].sub && <div className="text-stone-500">{data[hover].sub}</div>}
-        </div>
-      )}
-    </div>
+    <ChartContainer config={revenueConfig} className={className ?? "aspect-auto h-64 w-full"}>
+      <BarChart accessibilityLayer data={data} margin={{ left: 4, right: 4, top: 16 }}>
+        <CartesianGrid vertical={false} />
+        <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />
+        <YAxis tickLine={false} axisLine={false} width={40} tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 100) / 10}k` : String(v))} />
+        <ChartTooltip
+          cursor={{ fillOpacity: 0.4 }}
+          content={
+            <ChartTooltipContent
+              formatter={(value, _n, item) => (
+                <div className="flex w-full flex-col gap-0.5">
+                  <span className="font-medium tabular-nums">MVR {Number(value).toLocaleString("en-US", { minimumFractionDigits: 2 })}</span>
+                  <span className="text-muted-foreground">{(item.payload as { sales: number }).sales} sales</span>
+                </div>
+              )}
+            />
+          }
+        />
+        <Bar dataKey="revenue" fill="var(--color-revenue)" radius={4} maxBarSize={28} />
+      </BarChart>
+    </ChartContainer>
   );
 }
 
-/** Ranked horizontal bars (e.g. best sellers). Every row is labelled, so no legend is needed. */
-export function RankBars({ data, prefix = "", suffix = "" }: { data: { label: string; value: number; sub?: string }[]; prefix?: string; suffix?: string }) {
-  const format = (n: number) => `${prefix}${n.toLocaleString()}${suffix}`;
-  const max = Math.max(1, ...data.map((d) => d.value));
+/** Ranked horizontal bars (best sellers, waste by product). Every bar is labelled, so no legend is needed. */
+export function RankChart({ data, unit }: { data: { label: string; value: number }[]; unit: string }) {
+  const config = { value: { label: unit, color: "var(--chart-2)" } } satisfies ChartConfig;
   return (
-    <ul className="space-y-2.5">
-      {data.map((d) => (
-        <li key={d.label} title={d.sub ? `${d.label}: ${format(d.value)} · ${d.sub}` : undefined}>
-          <div className="mb-1 flex justify-between text-sm"><span>{d.label}</span><span className="font-medium">{format(d.value)}</span></div>
-          <div className="h-2 rounded bg-stone-100"><div className="h-2 rounded" style={{ width: `${(d.value / max) * 100}%`, background: BAR }} /></div>
-        </li>
-      ))}
-    </ul>
+    <ChartContainer config={config} className="aspect-auto w-full" style={{ height: Math.max(120, data.length * 34) }}>
+      <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 0, right: 48 }}>
+        <YAxis dataKey="label" type="category" tickLine={false} axisLine={false} width={170} tick={{ fontSize: 12 }} />
+        <XAxis type="number" dataKey="value" hide />
+        <ChartTooltip cursor={false} content={<ChartTooltipContent hideIndicator formatter={(v) => `${Number(v).toLocaleString()} ${unit}`} />} />
+        <Bar dataKey="value" fill="var(--color-value)" radius={4} barSize={18}>
+          <LabelList dataKey="value" position="right" offset={8} className="fill-foreground text-xs tabular-nums" />
+        </Bar>
+      </BarChart>
+    </ChartContainer>
   );
-}
-
-export function PrintButton() {
-  return <button type="button" className="btn-secondary print:hidden" onClick={() => window.print()}>Print / save as PDF</button>;
 }

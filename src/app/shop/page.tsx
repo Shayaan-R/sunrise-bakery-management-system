@@ -1,8 +1,13 @@
 import Link from "next/link";
+import { Search } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { money } from "@/lib/format";
-import { PageHeader, Badge } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
+import { Indicator } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardAction } from "@/components/ui/card";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 
 export default async function ShopHome({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   await requirePermission("shop.use");
@@ -13,21 +18,27 @@ export default async function ShopHome({ searchParams }: { searchParams: Promise
   });
   return (
     <>
-      <PageHeader title="Our products" subtitle="Freshly baked every day. Order ahead for collection, or request a custom celebration cake." actions={<Link href="/shop/order" className="btn-primary">Place an order</Link>} />
-      <form className="mb-6 flex gap-2"><input name="q" defaultValue={q} placeholder="Search products…" className="input max-w-sm" /><button className="btn-secondary">Search</button></form>
+      <PageHeader title="Our products" description="Order ahead for collection, or ask for a custom celebration cake" actions={<Button asChild><Link href="/shop/order">Place an order</Link></Button>} />
+      <form className="flex gap-2">
+        <InputGroup className="w-full max-w-sm">
+          <InputGroupAddon><Search /></InputGroupAddon>
+          <InputGroupInput name="q" defaultValue={q} placeholder="Search products" aria-label="Search products" />
+        </InputGroup>
+        <Button type="submit" variant="outline">Search</Button>
+      </form>
       {categories.filter((c) => c.products.length).map((c) => (
-        <section key={c.id} className="mb-8">
-          <h2 className="mb-3 text-lg font-semibold">{c.name}</h2>
+        <section key={c.id} className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">{c.name}</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {c.products.map((p) => (
-              <div key={p.id} className="card card-pad">
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-medium">{p.name}</h3>
-                  <span className="font-bold text-brand-700">{money(p.sellingPrice)}</span>
-                </div>
-                <p className="mt-1 text-sm text-stone-500">{p.description}</p>
-                <div className="mt-3">{!p.trackStock ? <Badge tone="violet">Made to order</Badge> : p.stockQty > 0 ? <Badge tone="green">Available today</Badge> : <Badge>Order ahead</Badge>}</div>
-              </div>
+              <Card key={p.id} size="sm">
+                <CardHeader>
+                  <CardTitle>{p.name}</CardTitle>
+                  <CardDescription>{p.description}</CardDescription>
+                  <CardAction className="font-semibold tabular-nums">{money(p.sellingPrice)}</CardAction>
+                </CardHeader>
+                {!p.trackStock && <CardContent><Indicator tone="special">Made to order</Indicator></CardContent>}
+              </Card>
             ))}
           </div>
         </section>
