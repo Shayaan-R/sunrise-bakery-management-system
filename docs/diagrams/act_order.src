@@ -2,7 +2,7 @@ digraph O { /*HEAD*/
   a [label="Sales staff or customer create order\n(items, collection date/time)"];
   b [shape=diamond, style=filled, fillcolor="white", label="Special /\nmade-to-order?", width=1.6, height=0.8];
   s [label="Capture size, flavour,\ndesign notes, instructions"];
-  c [label="Validate (future collection, opening\nhours, active products); price from DB;\nsave as RECEIVED with ORD-ref"];
+  c [label="Validate (future collection date\nand time, active products); price from DB;\nsave as RECEIVED with ORD-ref"];
   d [label="Staff confirm order → CONFIRMED"];
   e [label="Start work → IN_PREPARATION"];
   f [label="Staff confirm products prepared\n(stock allocated to order)"];

@@ -3,7 +3,7 @@ digraph G {
   node [shape=box, style="rounded,filled", fillcolor="#D9EAF7", color="#1F3A5F", fontname="Helvetica", fontsize=10, penwidth=1.2];
   edge [color="#1F3A5F", fontname="Helvetica", fontsize=9, penwidth=1.1];
   subgraph cluster_client { label="Client tier (web browser)"; style="rounded,dashed"; color="#64748B"; fontcolor="#1F3A5F";
-    staffui [label="Staff screens\n(dashboard, products, stock,\nproduction, orders, sales, reports)"];
+    staffui [label="Staff screens (shadcn/ui)\n(dashboard, products, stock,\nproduction, orders, sales,\nreports, settings)"];
     shopui [label="Customer portal\n(browse, special orders,\norder status)"];
   }
   subgraph cluster_server { label="Application tier – Next.js 15 server (Node.js)"; style="rounded"; color="#1F3A5F"; fontcolor="#1F3A5F";
@@ -16,13 +16,14 @@ digraph G {
       orders [label="order rules\n(status transitions)"];
       reports [label="report queries"];
       audit [label="audit logger"];
+      settings [label="system settings\n(customer access,\nnear-expiry period)"];
     }
     prisma [label="Prisma ORM\n(type-safe data access,\ntransactions)"];
   }
-  db [label="MySQL 8 database\n18 tables, PK/FK,\nunique constraints", shape=cylinder, fillcolor="#FFFFFF"];
+  db [label="MySQL 8 database\n19 tables, PK/FK,\nunique constraints", shape=cylinder, fillcolor="#FFFFFF"];
   staffui -> mw [label="HTTPS"]; shopui -> mw;
   mw -> pages; mw -> actions [style=dashed, label="form submit"];
-  pages -> rbac; actions -> rbac; actions -> stock; actions -> orders; actions -> audit; pages -> reports;
-  stock -> prisma; orders -> prisma; reports -> prisma; audit -> prisma; rbac -> prisma;
+  pages -> rbac; actions -> rbac; actions -> stock; actions -> orders; actions -> audit; pages -> reports; actions -> settings;
+  stock -> prisma; orders -> prisma; reports -> prisma; audit -> prisma; rbac -> prisma; settings -> prisma;
   prisma -> db [label="SQL"];
 }
