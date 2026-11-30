@@ -89,14 +89,18 @@ src/
   components/            app components (sidebar, forms, charts)
   components/ui/         shadcn/ui components
 tests/e2e/               automated browser tests (Playwright)
-docs/                    case-study checklist and diagram sources
+docs/                    case-study checklist, diagrams and the project report
 ```
 
 ## 6. Tests
 
 `tests/e2e/tests.py` runs 47 test cases through a real browser and checks the database after each one. `tests/e2e/smoke.py` opens every page for every role. See `tests/e2e/README.md` for how to run them.
 
-## 7. Notes
+## 7. Project report
+
+The full report (requirements, design, implementation, testing and evaluation) is in `docs/report/SBMS_Project_Report.docx`.
+
+## 8. Notes
 
 - Prices are shown in MVR. To change the currency, edit `CURRENCY` in `src/lib/format.ts`.
 - No real payments are processed, as the case study says.
