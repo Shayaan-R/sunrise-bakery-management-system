@@ -1,0 +1,80 @@
+import { z } from "zod";
+import type { MovementType } from "@prisma/client";
+import { prisma, type Tx } from "@/lib/db";
+import { assertCan, type Actor } from "@/lib/auth";
+import { RuleError, money } from "@/lib/utils";
+import { AdminService } from "./AdminService";
+
+const optionalId = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().int().optional());
+
+const productSchema = z.object({
+  id: optionalId,
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,20}$/, "Product code must be 2 to 20 letters, numbers or dashes."),
+  name: z.string().trim().min(2, "Enter the product name.").max(100),
+  categoryId: z.coerce.number({ error: "Choose a category." }).int().positive("Choose a category."),
+  description: z.string().trim().min(1, "Enter a description.").max(500),
+  sellingPrice: z.coerce.number({ error: "Enter the selling price." }).positive("Selling price must be greater than zero.").max(99999, "Selling price is too large."),
+});
+
+const categorySchema = z.object({ id: optionalId, name: z.string().trim().min(2, "Enter the category name.").max(50) });
+
+/** Finished stock at or below this number is shown as "Low stock" in the catalogue. */
+export const LOW_PRODUCT_STOCK = 5;
+
+/** Product catalogue: products, categories, prices and finished-product stock. */
+export class ProductService {
+  /** Availability label shown in the catalogue, the counter and the customer shop. */
+  static availability(p: { isActive: boolean; stockQty: number }) {
+    if (!p.isActive) return "Inactive";
+    if (p.stockQty <= 0) return "Out of stock";
+    return p.stockQty <= LOW_PRODUCT_STOCK ? "Low stock" : "In stock";
+  }
+
+  static async saveCategory(actor: Actor, input: unknown) {
+    assertCan(actor, "products.manage");
+    const d = categorySchema.parse(input);
+    const clash = await prisma.productCategory.findUnique({ where: { name: d.name } });
+    if (clash && clash.id !== d.id) throw new RuleError("A category with that name already exists.");
+    if (d.id) await prisma.productCategory.update({ where: { id: d.id }, data: { name: d.name } });
+    else await prisma.productCategory.create({ data: { name: d.name } });
+  }
+
+  /** Adds or updates a product. A price change needs its own permission and is written to the audit log. */
+  static async saveProduct(actor: Actor, input: unknown) {
+    assertCan(actor, "products.manage");
+    const d = productSchema.parse(input);
+    await prisma.$transaction(async (tx) => {
+      const clash = await tx.product.findUnique({ where: { code: d.code } });
+      if (clash && clash.id !== d.id) throw new RuleError(`Product code ${d.code} is already used by ${clash.name}. Codes must be unique.`);
+      const data = { code: d.code, name: d.name, categoryId: d.categoryId, description: d.description, sellingPrice: d.sellingPrice };
+      if (!d.id) {
+        await tx.product.create({ data });
+        return;
+      }
+      const before = await tx.product.findUniqueOrThrow({ where: { id: d.id } });
+      await tx.product.update({ where: { id: d.id }, data });
+      if (Number(before.sellingPrice) !== d.sellingPrice) {
+        assertCan(actor, "products.changePrice");
+        await AdminService.audit(tx, actor, "PRICE_CHANGED", "Product", d.id, `${before.code} ${before.name}: ${money(before.sellingPrice)} to ${money(d.sellingPrice)}`);
+      }
+    });
+  }
+
+  /** Deactivated products stay in the records but cannot be sold, ordered or planned. */
+  static async setActive(actor: Actor, productId: number, isActive: boolean) {
+    assertCan(actor, "products.manage");
+    await prisma.product.update({ where: { id: productId }, data: { isActive } });
+  }
+
+  /** The only place finished-product stock changes. Refuses to go below zero and records the movement. */
+  static async changeStock(tx: Tx, actor: Actor, args: { productId: number; delta: number; type: MovementType; reference: string }) {
+    const product = await tx.product.findUniqueOrThrow({ where: { id: args.productId } });
+    if (product.stockQty + args.delta < 0) {
+      throw new RuleError(`Not enough ${product.name} in stock: ${-args.delta} needed, ${product.stockQty} available.`);
+    }
+    const updated = await tx.product.update({ where: { id: args.productId }, data: { stockQty: { increment: args.delta } } });
+    await tx.stockMovement.create({
+      data: { productId: args.productId, type: args.type, quantity: args.delta, balanceAfter: updated.stockQty, reference: args.reference, userId: actor.id },
+    });
+  }
+}

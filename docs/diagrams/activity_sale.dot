@@ -1,0 +1,27 @@
+digraph activity_sale {
+graph [fontname="Helvetica", fontsize=11, bgcolor="white", pad=0.3];
+ node [fontname="Helvetica", fontsize=10];
+ edge [fontname="Helvetica", fontsize=9];
+
+label="Counter sale"; labelloc=t; rankdir=TB; nodesep=0.45; ranksep=0.45; newrank=true;
+subgraph "cluster_Sales Staff" { label="Sales Staff"; style=solid; color="#888888";
+s [shape=circle, style=filled, fillcolor=black, width=0.22, label=""];
+pick [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Choose products and quantities"];
+pay [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Choose payment method\n(recorded only) and save"];
+e [shape=doublecircle, style=filled, fillcolor=black, width=0.18, label=""];
+}
+subgraph "cluster_System" { label="System"; style=solid; color="#888888";
+total [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Show running total\nfrom current prices"];
+stock [shape=diamond, style=filled, fillcolor="#FFFFFF", height=0.7, label="Enough product\nstock?"];
+msg [shape=box, style="rounded,filled", fillcolor="#EDEDED", label="Show which product is short;\nsale not saved"];
+save [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="One transaction: save sale with date and\nstaff member, save items at current prices,\nreduce product stock, write stock movements"];
+}
+s -> pick [label=""];
+pick -> total [label=""];
+total -> pay [label=""];
+pay -> stock [label=""];
+stock -> msg [label="no"];
+msg -> pick [label="correct"];
+stock -> save [label="yes"];
+save -> e [label=""];
+}

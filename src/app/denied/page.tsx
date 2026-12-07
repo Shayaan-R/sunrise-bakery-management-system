@@ -1,16 +1,12 @@
 import Link from "next/link";
-import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/empty-state";
 
-export default function Denied() {
+export default function DeniedPage() {
   return (
-    <div className="flex min-h-svh items-center justify-center bg-muted p-6">
-      <div className="w-full max-w-md rounded-xl border bg-background">
-        <EmptyState icon={Lock} title="You don't have access to this page" description="Your role can't open this page. If you need it for your work, ask the administrator to change your role.">
-          <Button asChild><Link href="/">Go to my home page</Link></Button>
-        </EmptyState>
-      </div>
-    </div>
+    <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-3 p-6">
+      <h1 className="text-xl font-semibold">Access denied</h1>
+      <p className="text-sm text-muted-foreground">Your role is not allowed to open this page. If you need access, ask the administrator.</p>
+      <Button asChild className="self-start"><Link href="/">Back to my start page</Link></Button>
+    </main>
   );
 }

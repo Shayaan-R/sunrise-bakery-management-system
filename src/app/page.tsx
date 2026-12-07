@@ -1,9 +1,8 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
-import { homeFor } from "@/lib/permissions";
+import { requireUser, HOME } from "@/lib/auth";
 
-export default async function Home() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  redirect(homeFor(user.role));
+/** The site root sends each signed-in user to the first page for their role. */
+export default async function RootPage() {
+  const user = await requireUser();
+  redirect(HOME[user.role]);
 }

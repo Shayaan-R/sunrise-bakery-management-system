@@ -1,0 +1,86 @@
+[
+  {
+    "id": "UI-01",
+    "scenario": "Open a protected page without signing in",
+    "expected": "Redirected to the sign-in page",
+    "actual": "Redirected to /login",
+    "result": "Pass"
+  },
+  {
+    "id": "UI-02",
+    "scenario": "Sign in with a wrong password",
+    "expected": "Message shown, user stays on the sign-in page",
+    "actual": "Incorrect username or password.",
+    "result": "Pass"
+  },
+  {
+    "id": "UI-03",
+    "scenario": "Each role starts on its own page after signing in",
+    "expected": "Dashboard, Dashboard, Production, Counter Sales, Ingredients and Suppliers, customer shop",
+    "actual": "admin to /dashboard; manager to /dashboard; baker to /production; sales to /sales; inventory to /inventory; customer to /shop",
+    "result": "Pass"
+  },
+  {
+    "id": "UI-04",
+    "scenario": "Every page and tab opens for every role allowed to use it",
+    "expected": "All pages load with no error",
+    "actual": "64 page loads, 0 browser errors",
+    "result": "Pass"
+  },
+  {
+    "id": "UI-05",
+    "scenario": "Pages outside a role are refused",
+    "expected": "Access-denied page (customers are sent back to the shop)",
+    "actual": "101 refused requests",
+    "result": "Pass"
+  },
+  {
+    "id": "UI-06",
+    "scenario": "Add a product with a negative price",
+    "expected": "Message under the field; product not saved",
+    "actual": "Selling price must be greater than zero.",
+    "result": "Pass"
+  },
+  {
+    "id": "UI-07",
+    "scenario": "Start a planned batch whose ingredients are short",
+    "expected": "Warning on the batch page; start refused with the shortfall",
+    "actual": "Cannot start this batch: Cocoa powder needs 4 kg, only 2.3 kg available; Whipping cream needs 10 L, only 3.8 L available.",
+    "result": "Pass"
+  },
+  {
+    "id": "UI-08",
+    "scenario": "Mark an order Ready for Collection before every item is prepared",
+    "expected": "Change refused with the items still waiting",
+    "actual": "Cannot mark Ready for Collection: 1 item(s) not confirmed as prepared (Chocolate Chip Cookies (pack of 6)).",
+    "result": "Pass"
+  },
+  {
+    "id": "UI-09",
+    "scenario": "Sales staff open an order",
+    "expected": "No Cancel order button (managers and administrators only)",
+    "actual": "0 Cancel order buttons shown",
+    "result": "Pass"
+  },
+  {
+    "id": "UI-10",
+    "scenario": "Record a counter sale of 2 loaves",
+    "expected": "Total MVR 50.00 from the current price; stock falls by 2",
+    "actual": "Sale SALE-20261201-0003 recorded.; stock 29 to 27",
+    "result": "Pass"
+  },
+  {
+    "id": "UI-11",
+    "scenario": "A customer submits a special cake order and views its status",
+    "expected": "Order listed under My Orders with status Received",
+    "actual": "ORD-20261201-0001 01 Dec 2026, 01:31 04 Dec 2026, 15:00 1 x Custom Celebration Cake Special order: 1 kg, round, Vanilla.",
+    "result": "Pass"
+  },
+  {
+    "id": "UI-12",
+    "scenario": "Administrator switches customer access off",
+    "expected": "Customer sign-in refused and registration closed",
+    "actual": "Customer access is currently switched off.",
+    "result": "Pass"
+  }
+]

@@ -1,0 +1,47 @@
+digraph activity_order {
+graph [fontname="Helvetica", fontsize=11, bgcolor="white", pad=0.3];
+ node [fontname="Helvetica", fontsize=10];
+ edge [fontname="Helvetica", fontsize=9];
+
+label="Customer order fulfilment"; labelloc=t; rankdir=TB; nodesep=0.45; ranksep=0.45; newrank=true;
+subgraph "cluster_Sales Staff or Customer" { label="Sales Staff or Customer"; style=solid; color="#888888";
+s [shape=circle, style=filled, fillcolor=black, width=0.22, label=""];
+create [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Enter items, quantities, collection date and time;\nfor a special order: size, flavour, design notes"];
+}
+subgraph "cluster_System" { label="System"; style=solid; color="#888888";
+valid [shape=diamond, style=filled, fillcolor="#FFFFFF", height=0.7, label="Order complete\nand valid?"];
+msg [shape=box, style="rounded,filled", fillcolor="#EDEDED", label="Show message; order not saved"];
+received [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Save order with unique reference and\ntotal from current prices; status Received"];
+ready [shape=diamond, style=filled, fillcolor="#FFFFFF", height=0.7, label="Every item\nprepared?"];
+block [shape=box, style="rounded,filled", fillcolor="#EDEDED", label="Refuse the status change"];
+deduct [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Take products out of stock;\nstatus Ready for Collection"];
+collected [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Status Collected; history kept"];
+e [shape=doublecircle, style=filled, fillcolor=black, width=0.18, label=""];
+}
+subgraph "cluster_Staff" { label="Staff"; style=solid; color="#888888";
+confirm [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Mark as Confirmed"];
+prep [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Mark as In Preparation"];
+tick [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Confirm each item as prepared"];
+mark [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Mark as Ready for Collection"];
+hand [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Hand over order; mark as Collected"];
+}
+subgraph "cluster_Bakery Manager" { label="Bakery Manager"; style=solid; color="#888888";
+cancel [shape=box, style="rounded,filled", fillcolor="#FFFFFF", label="Cancel with a reason at any open stage;\naudited, stock returned if set aside"];
+}
+s -> create [label=""];
+create -> valid [label=""];
+valid -> msg [label="no"];
+valid -> received [label="yes"];
+received -> confirm [label=""];
+confirm -> prep [label=""];
+prep -> tick [label=""];
+tick -> mark [label=""];
+mark -> ready [label=""];
+ready -> block [label="no"];
+block -> tick [label=""];
+ready -> deduct [label="yes"];
+deduct -> hand [label=""];
+hand -> collected [label=""];
+collected -> e [label=""];
+received -> cancel [label="if cancelled"];
+}

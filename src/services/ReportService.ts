@@ -1,0 +1,134 @@
+import type { BatchStatus, OrderStatus } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import { addDays, dayRange, isoDate, localDay, parseDate, today } from "@/lib/utils";
+import { InventoryService } from "./InventoryService";
+
+export type ReportFilter = { from: string; to: string; categoryId?: number; status?: string };
+
+type SoldItem = { day: string; productId: number; code: string; name: string; category: string; quantity: number; amount: number; source: "COUNTER" | "ORDER" };
+
+/** Read-only queries behind the manager dashboard and the reports screen. */
+export class ReportService {
+  /** Everything sold in a period: counter sale items plus the items of collected customer orders. */
+  private static async soldItems(f: ReportFilter): Promise<SoldItem[]> {
+    const range = dayRange(f.from, f.to);
+    const product = f.categoryId ? { categoryId: f.categoryId } : {};
+    const [saleItems, orderItems] = await Promise.all([
+      prisma.saleItem.findMany({ where: { sale: { saleDate: range }, product }, include: { sale: true, product: { include: { category: true } } } }),
+      prisma.orderItem.findMany({ where: { order: { status: "COLLECTED", collectedAt: range }, product }, include: { order: true, product: { include: { category: true } } } }),
+    ]);
+    const row = (i: (typeof saleItems)[number] | (typeof orderItems)[number], date: Date, source: SoldItem["source"]): SoldItem => ({
+      day: localDay(date), productId: i.productId, code: i.product.code, name: i.product.name, category: i.product.category.name,
+      quantity: i.quantity, amount: Number(i.unitPrice) * i.quantity, source,
+    });
+    return [...saleItems.map((i) => row(i, i.sale.saleDate, "COUNTER")), ...orderItems.map((i) => row(i, i.order.collectedAt!, "ORDER"))];
+  }
+
+  /** Daily or monthly sales totals. */
+  static async sales(f: ReportFilter, period: "day" | "month") {
+    const groups = new Map<string, { period: string; units: number; counter: number; orders: number; total: number }>();
+    for (const item of await ReportService.soldItems(f)) {
+      const key = period === "day" ? item.day : item.day.slice(0, 7);
+      const g = groups.get(key) ?? { period: key, units: 0, counter: 0, orders: 0, total: 0 };
+      g.units += item.quantity;
+      if (item.source === "COUNTER") g.counter += item.amount;
+      else g.orders += item.amount;
+      g.total += item.amount;
+      groups.set(key, g);
+    }
+    return [...groups.values()].sort((a, b) => b.period.localeCompare(a.period));
+  }
+
+  static async bestSellers(f: ReportFilter) {
+    const groups = new Map<number, { code: string; name: string; category: string; units: number; revenue: number }>();
+    for (const item of await ReportService.soldItems(f)) {
+      const g = groups.get(item.productId) ?? { code: item.code, name: item.name, category: item.category, units: 0, revenue: 0 };
+      g.units += item.quantity;
+      g.revenue += item.amount;
+      groups.set(item.productId, g);
+    }
+    return [...groups.values()].sort((a, b) => b.units - a.units || b.revenue - a.revenue);
+  }
+
+  /** Orders that are not yet collected or cancelled, soonest collection first. */
+  static async pendingOrders(f: ReportFilter) {
+    const open: OrderStatus[] = ["RECEIVED", "CONFIRMED", "IN_PREPARATION", "READY_FOR_COLLECTION"];
+    const status = open.includes(f.status as OrderStatus) ? [f.status as OrderStatus] : open;
+    return prisma.customerOrder.findMany({
+      where: { status: { in: status }, ...(f.categoryId ? { items: { some: { product: { categoryId: f.categoryId } } } } : {}) },
+      include: { customer: true, items: { include: { product: true } } },
+      orderBy: { collectionAt: "asc" },
+    });
+  }
+
+  static async stockLevels(f: ReportFilter) {
+    const ingredients = await prisma.ingredient.findMany({ include: { supplier: true }, orderBy: { name: "asc" } });
+    return ingredients
+      .map((i) => ({ ...i, low: Number(i.currentQty) <= Number(i.reorderLevel) }))
+      .filter((i) => (f.status === "LOW" ? i.low : f.status === "OK" ? !i.low : true));
+  }
+
+  /** Ingredient batches that have expired or will expire within the warning period. */
+  static async nearExpiry(f: ReportFilter) {
+    const { nearExpiryDays, expired, nearExpiry } = await InventoryService.alerts();
+    const rows = [...expired.map((b) => ({ ...b, state: "EXPIRED" as const })), ...nearExpiry.map((b) => ({ ...b, state: "NEAR" as const }))];
+    return { nearExpiryDays, rows: rows.filter((r) => (f.status === "EXPIRED" || f.status === "NEAR" ? r.state === f.status : true)) };
+  }
+
+  /** Production batches in a period: planned output against actual output and waste. */
+  static async production(f: ReportFilter) {
+    const statuses: BatchStatus[] = ["PLANNED", "IN_PROGRESS", "COMPLETED", "CANCELLED"];
+    return prisma.productionBatch.findMany({
+      where: {
+        productionDate: { gte: parseDate(f.from), lte: parseDate(f.to) },
+        ...(statuses.includes(f.status as BatchStatus) ? { status: f.status as BatchStatus } : {}),
+        ...(f.categoryId ? { product: { categoryId: f.categoryId } } : {}),
+      },
+      include: { product: { include: { category: true } }, staff: true },
+      orderBy: [{ productionDate: "desc" }, { id: "desc" }],
+    });
+  }
+
+  /** Waste per product from completed batches, and ingredient stock written off as waste. */
+  static async wastage(f: ReportFilter) {
+    const batches = await ReportService.production({ ...f, status: "COMPLETED" });
+    const groups = new Map<number, { code: string; name: string; category: string; batches: number; planned: number; actual: number; waste: number }>();
+    for (const b of batches) {
+      const g = groups.get(b.productId) ?? { code: b.product.code, name: b.product.name, category: b.product.category.name, batches: 0, planned: 0, actual: 0, waste: 0 };
+      g.batches += 1;
+      g.planned += b.plannedQty;
+      g.actual += b.actualQty ?? 0;
+      g.waste += b.wasteQty;
+      groups.set(b.productId, g);
+    }
+    const ingredientWaste = await prisma.stockMovement.findMany({
+      where: { type: "WASTE", ingredientId: { not: null }, createdAt: dayRange(f.from, f.to) },
+      include: { ingredient: true, user: true },
+      orderBy: { createdAt: "desc" },
+    });
+    return { products: [...groups.values()].sort((a, b) => b.waste - a.waste), ingredientWaste };
+  }
+
+  static async deliveries(f: ReportFilter) {
+    const supplierId = Number(f.status) || undefined;
+    return prisma.ingredientDelivery.findMany({
+      where: { deliveryDate: { gte: parseDate(f.from), lte: parseDate(f.to) }, ...(supplierId ? { supplierId } : {}) },
+      include: { supplier: true, receivedBy: true, batches: { include: { ingredient: true } } },
+      orderBy: [{ deliveryDate: "desc" }, { id: "desc" }],
+    });
+  }
+
+  /** Figures and short lists for the manager dashboard. */
+  static async dashboard() {
+    const day = isoDate(today());
+    const week = { from: isoDate(addDays(today(), -6)), to: day };
+    const [todaySales, bestSellers, pending, alerts, batchesToday] = await Promise.all([
+      ReportService.sales({ from: day, to: day }, "day"),
+      ReportService.bestSellers(week),
+      ReportService.pendingOrders({ from: day, to: day }),
+      InventoryService.alerts(),
+      prisma.productionBatch.findMany({ where: { productionDate: today(), status: { not: "CANCELLED" } }, include: { product: true, staff: true }, orderBy: { id: "asc" } }),
+    ]);
+    return { salesToday: todaySales[0]?.total ?? 0, unitsToday: todaySales[0]?.units ?? 0, bestSellers: bestSellers.slice(0, 5), pending, alerts, batchesToday };
+  }
+}

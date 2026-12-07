@@ -1,392 +1,366 @@
-/**
- * Sample data for demonstrating and testing SBMS.
- * Run with: npm run db:seed   (this clears existing data first)
- * Every staff account uses the password: Bakery@123
- */
-import { PrismaClient, Prisma, type Role, type OrderStatus } from "@prisma/client";
+// Sample data for demonstration and testing.
+// It simulates 45 days of bakery activity (deliveries, production, counter sales, orders) so that every
+// stock balance agrees with its movement history, then checks that agreement before finishing.
+// All accounts use the demo password below. Run with: npm run db:seed
+
+import { PrismaClient, type MovementType, type OrderStatus, type PaymentMethod, type Role, type BatchStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { receiveIngredientBatch, consumeIngredient, changeProductStock } from "../src/lib/stock";
 
 const prisma = new PrismaClient();
-const D = (n: number) => new Prisma.Decimal(n);
+const DEMO_PASSWORD = "Bakery@123";
+const DAYS = 45;
+const SALES_PER_DAY = 24;
 
-function daysFromNow(n: number, hour = 9, minute = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  d.setHours(hour, minute, 0, 0);
-  return d;
-}
-/** A DATE value (UTC midnight) for the local calendar day n days from now. */
-function dateOnly(n: number) {
-  const d = daysFromNow(n, 12);
-  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-}
-function dayCode(d: Date) {
-  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-}
-// Deterministic pseudo-random numbers so the demo data is the same on every run.
-let seed = 42;
-function rand() {
-  seed = (seed * 16807) % 2147483647;
-  return (seed - 1) / 2147483646;
-}
-function randInt(min: number, max: number) {
-  return Math.floor(rand() * (max - min + 1)) + min;
-}
+// A fixed-seed random generator, so every seed run produces the same data.
+let seed = 20261201;
+const rand = () => {
+  seed = (seed * 1664525 + 1013904223) % 4294967296;
+  return seed / 4294967296;
+};
+const between = (min: number, max: number) => Math.floor(min + rand() * (max - min + 1));
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
-const RECIPES: [string, string, number, [string, number][]][] = [
-  ["BR-001", "White loaf (batch of 20)", 20, [["ING-001", 10], ["ING-008", 0.2], ["ING-009", 0.2], ["ING-004", 0.3], ["ING-005", 0.4], ["ING-007", 1]]],
-  ["BR-002", "Wholemeal loaf (batch of 20)", 20, [["ING-002", 10], ["ING-008", 0.2], ["ING-009", 0.2], ["ING-004", 0.2]]],
-  ["BR-003", "Dinner rolls (12 packs)", 12, [["ING-001", 5], ["ING-007", 1.5], ["ING-005", 0.5], ["ING-008", 0.1], ["ING-004", 0.3]]],
-  ["BR-004", "Garlic baguette (batch of 15)", 15, [["ING-001", 4], ["ING-016", 0.75], ["ING-008", 0.08], ["ING-009", 0.1]]],
-  ["CK-001", "Chocolate fudge tray (24 slices)", 24, [["ING-003", 1.5], ["ING-004", 1.5], ["ING-005", 1], ["ING-006", 12], ["ING-010", 0.6]]],
-  ["CK-002", "Vanilla sponge (4 cakes)", 4, [["ING-003", 1.2], ["ING-004", 1.2], ["ING-005", 1.2], ["ING-006", 16], ["ING-017", 0.03]]],
-  ["CK-003", "Carrot cake tray (24 slices)", 24, [["ING-003", 1.5], ["ING-004", 1.2], ["ING-006", 10], ["ING-013", 2], ["ING-012", 1]]],
-  ["PS-001", "Croissants (batch of 30)", 30, [["ING-003", 3], ["ING-005", 1.8], ["ING-007", 1], ["ING-008", 0.1], ["ING-004", 0.3]]],
-  ["PS-002", "Chicken puffs (batch of 40)", 40, [["ING-003", 2.5], ["ING-005", 1.5], ["ING-014", 3]]],
-  ["PS-003", "Apple danish (batch of 24)", 24, [["ING-003", 2], ["ING-005", 1.2], ["ING-015", 2.5], ["ING-004", 0.5], ["ING-006", 6]]],
-  ["BS-001", "Choc chip cookies (20 packs)", 20, [["ING-003", 2.5], ["ING-005", 1.5], ["ING-004", 1.2], ["ING-011", 1.5], ["ING-006", 8]]],
-  ["BS-002", "Shortbread (20 packs)", 20, [["ING-003", 3], ["ING-005", 2], ["ING-004", 1]]],
+const now = new Date();
+let tick = 0;
+let todayTick = 0;
+let oversizedCream = 0; // id of the delivery whose cream is left to expire
+let slot = 0; // production order within a day, so stock movements are created in time order
+/** Date-only value for a day offset (0 = today). */
+const day = (d: number) => new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + d));
+/** Timestamp on a day offset. Today's events are placed in the last few minutes, in order. */
+const at = (d: number, h: number, m = 0) => (d < 0 ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, h, m, tick++ % 60) : new Date(now.getTime() - (900 - todayTick++) * 1000));
+const ymd = (d: Date) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+const counters = new Map<string, number>();
+const ref = (prefix: string, when: Date) => {
+  const key = `${prefix}-${ymd(when)}`;
+  const n = (counters.get(key) ?? 0) + 1;
+  counters.set(key, n);
+  return `${key}-${String(n).padStart(4, "0")}`;
+};
+
+const USERS: [string, string, Role][] = [
+  ["admin", "Ahmed Rasheed", "ADMIN"], ["manager", "Mariyam Shifa", "MANAGER"], ["baker", "Ibrahim Naseer", "PRODUCTION"],
+  ["baker2", "Hawwa Zeena", "PRODUCTION"], ["sales", "Fathimath Nisha", "SALES"], ["inventory", "Hassan Zahir", "INVENTORY"], ["customer", "Aminath Leena", "CUSTOMER"],
 ];
-const DAILY: [string, number][] = [["BR-001", 20], ["BR-003", 12], ["PS-001", 30], ["PS-002", 40], ["CK-001", 24], ["BS-001", 20]];
-const OCCASIONAL: [string, number][] = [["BR-002", 20], ["BR-004", 15], ["CK-002", 4], ["CK-003", 24], ["PS-003", 24], ["BS-002", 20]];
+const [ADMIN, MANAGER, BAKER, BAKER2, SALES, INVENTORY, CUSTOMER_USER] = [1, 2, 3, 4, 5, 6, 7];
 
-async function clear() {
-  const tables = [
-    "system_settings", "audit_logs", "sale_items", "sales", "order_items", "customer_orders", "customers",
-    "stock_movements", "production_ingredient_usage", "production_batches", "recipe_ingredients",
-    "recipes", "ingredient_batches", "ingredient_deliveries", "ingredients", "suppliers",
-    "products", "product_categories", "users",
-  ];
-  await prisma.$executeRawUnsafe("SET FOREIGN_KEY_CHECKS = 0");
-  for (const t of tables) await prisma.$executeRawUnsafe(`TRUNCATE TABLE \`${t}\``);
-  await prisma.$executeRawUnsafe("SET FOREIGN_KEY_CHECKS = 1");
+const CATEGORIES = ["Bread", "Cakes", "Pastries", "Biscuits"];
+const SUPPLIERS = [
+  ["Maldives Flour Mills", "Ali Shareef", "3301120", "orders@flourmills.example", "Industrial Zone, Hulhumale"],
+  ["Island Dairy Supplies", "Shazna Ibrahim", "3345567", "sales@islanddairy.example", "Boduthakurufaanu Magu, Male"],
+  ["Atoll Wholesale Traders", "Mohamed Niyaz", "3328890", "info@atollwholesale.example", "Orchid Magu, Male"],
+  ["Sweet Harvest Imports", "Zuleikha Adam", "3312245", "hello@sweetharvest.example", "Majeedhee Magu, Male"],
+];
+
+// code, name, unit, supplier (1-4), shelf life in days, perishable (delivered every 3 days instead of weekly)
+const INGREDIENTS: [string, string, string, number, number, boolean][] = [
+  ["ING-001", "Bread flour", "kg", 1, 180, false], ["ING-002", "Cake flour", "kg", 1, 180, false], ["ING-003", "Sugar", "kg", 3, 365, false],
+  ["ING-004", "Butter", "kg", 2, 30, true], ["ING-005", "Eggs", "pcs", 2, 21, true], ["ING-006", "Milk", "L", 2, 6, true],
+  ["ING-007", "Yeast", "kg", 3, 60, false], ["ING-008", "Salt", "kg", 3, 365, false], ["ING-009", "Cocoa powder", "kg", 4, 240, false],
+  ["ING-010", "Dark chocolate", "kg", 4, 120, false], ["ING-011", "Whipping cream", "L", 2, 5, true], ["ING-012", "Vanilla extract", "ml", 4, 365, false],
+  ["ING-013", "Baking powder", "kg", 3, 240, false], ["ING-014", "Desiccated coconut", "kg", 4, 150, false], ["ING-015", "Rolled oats", "kg", 3, 180, false],
+];
+
+// code, name, category (1-4), price, description, recipe yield, recipe {ingredient index: quantity}, batch size, made every N days, daily demand
+type P = [string, string, number, number, string, number, Record<number, number>, number, number, number];
+const PRODUCTS: P[] = [
+  ["BR-001", "White Sandwich Loaf", 1, 25, "Soft white loaf, sliced. 600 g.", 20, { 1: 10, 7: 0.2, 8: 0.2, 3: 0.4, 4: 0.5, 6: 2 }, 40, 1, 38],
+  ["BR-002", "Whole Wheat Loaf", 1, 30, "Wholemeal loaf with rolled oats. 600 g.", 20, { 1: 10, 7: 0.2, 8: 0.2, 15: 0.5, 6: 2 }, 20, 1, 19],
+  ["BR-003", "Dinner Rolls (pack of 6)", 1, 20, "Soft butter rolls, six to a pack.", 24, { 1: 8, 7: 0.2, 8: 0.15, 3: 0.5, 4: 0.8, 6: 2, 5: 6 }, 24, 1, 22],
+  ["BR-004", "Garlic Bread", 1, 28, "Baguette with garlic butter.", 20, { 1: 6, 7: 0.12, 8: 0.12, 4: 1.5 }, 20, 1, 18],
+  ["CK-001", "Chocolate Fudge Cake (1 kg)", 2, 350, "Rich chocolate sponge with fudge icing.", 4, { 2: 1.2, 3: 1.2, 9: 0.4, 10: 0.8, 5: 16, 4: 0.8, 11: 1 }, 4, 2, 2],
+  ["CK-002", "Vanilla Sponge Cake (1 kg)", 2, 300, "Light vanilla sponge with buttercream.", 4, { 2: 1.4, 3: 1, 5: 16, 4: 0.8, 6: 0.6, 12: 40, 13: 0.06 }, 4, 2, 2],
+  ["CK-003", "Red Velvet Cake (1 kg)", 2, 380, "Red velvet sponge with cream frosting.", 4, { 2: 1.4, 3: 1.2, 9: 0.1, 5: 12, 4: 0.8, 11: 1.2, 12: 30 }, 4, 3, 1],
+  ["CK-004", "Custom Celebration Cake", 2, 500, "Made to order. Size, flavour and design agreed with the customer.", 1, { 2: 0.5, 3: 0.4, 5: 6, 4: 0.4, 11: 0.5, 12: 15, 10: 0.2 }, 0, 0, 0],
+  ["PS-001", "Butter Croissant", 3, 18, "Flaky all-butter croissant.", 30, { 1: 3, 4: 1.8, 7: 0.06, 3: 0.3, 6: 1, 8: 0.05 }, 30, 1, 28],
+  ["PS-002", "Chocolate Danish", 3, 22, "Danish pastry with dark chocolate filling.", 24, { 1: 2.5, 4: 1.5, 10: 0.6, 3: 0.3, 5: 4, 7: 0.05 }, 24, 1, 22],
+  ["PS-003", "Cinnamon Roll", 3, 20, "Soft roll with cinnamon sugar and glaze.", 24, { 1: 3, 4: 0.8, 3: 0.8, 6: 1, 7: 0.06, 5: 4 }, 24, 1, 21],
+  ["PS-004", "Coconut Bun", 3, 16, "Sweet bun with coconut filling.", 24, { 1: 3, 14: 0.8, 3: 0.5, 4: 0.4, 7: 0.06, 6: 1 }, 24, 1, 20],
+  ["BS-001", "Butter Cookies (pack of 6)", 4, 35, "Classic butter cookies.", 30, { 2: 3, 4: 2, 3: 1.2, 5: 6, 12: 20 }, 30, 3, 9],
+  ["BS-002", "Chocolate Chip Cookies (pack of 6)", 4, 40, "Cookies with dark chocolate chips.", 30, { 2: 3, 4: 1.8, 3: 1.5, 10: 1.2, 5: 6, 13: 0.05 }, 30, 3, 10],
+  ["BS-003", "Coconut Biscuits (pack of 6)", 4, 30, "Crisp biscuits with desiccated coconut.", 30, { 2: 2.5, 14: 1.2, 3: 1, 4: 1.2, 5: 4 }, 30, 3, 8],
+  ["BS-004", "Oat Biscuits (pack of 6)", 4, 30, "Oat biscuits, lightly sweetened.", 30, { 15: 2, 2: 1.5, 4: 1.2, 3: 1, 5: 4, 13: 0.05 }, 30, 3, 8],
+];
+
+// In-memory state. Rows get explicit ids so related rows can refer to them, then everything is inserted at the end.
+type Batch = { id: number; ingredientId: number; deliveryId: number | null; batchNumber: string; quantityReceived: number; quantityRemaining: number; expiryDate: Date | null; createdAt: Date };
+const batches: Batch[] = [];
+const deliveries: { id: number; reference: string; supplierId: number; deliveryDate: Date; receivedById: number; createdAt: Date }[] = [];
+const movements: { ingredientId?: number; productId?: number; type: MovementType; quantity: number; balanceAfter: number; reference: string; reason?: string; userId: number; createdAt: Date }[] = [];
+const prodBatches: { id: number; reference: string; productId: number; recipeId: number; plannedQty: number; actualQty: number | null; wasteQty: number; productionDate: Date; staffId: number; status: BatchStatus; completedAt: Date | null; createdAt: Date }[] = [];
+const usages: { batchId: number; ingredientId: number; quantity: number }[] = [];
+const sales: { id: number; reference: string; saleDate: Date; staffId: number; total: number; paymentMethod: PaymentMethod }[] = [];
+const saleItems: { saleId: number; productId: number; quantity: number; unitPrice: number }[] = [];
+const orders: { id: number; reference: string; customerId: number; orderDate: Date; collectionAt: Date; totalCost: number; status: OrderStatus; isSpecial: boolean; cakeSize?: string; flavour?: string; designNotes?: string; instructions?: string; collectionDetails?: string; cancelReason?: string; collectedAt?: Date; createdById: number }[] = [];
+const orderItems: { orderId: number; productId: number; quantity: number; unitPrice: number; prepared: boolean }[] = [];
+const audits: { userId: number; action: string; entity: string; entityId: number; details: string; createdAt: Date }[] = [];
+
+const ingQty = new Map<number, number>(INGREDIENTS.map((_, i) => [i + 1, 0]));
+const stock = new Map<number, number>(PRODUCTS.map((_, i) => [i + 1, 0]));
+const price = (productId: number) => PRODUCTS[productId - 1][3];
+const LABEL: Record<OrderStatus, string> = { RECEIVED: "Received", CONFIRMED: "Confirmed", IN_PREPARATION: "In Preparation", READY_FOR_COLLECTION: "Ready for Collection", COLLECTED: "Collected", CANCELLED: "Cancelled" };
+
+// Average ingredient use per day, from the production schedule. Used to size deliveries and reorder levels.
+const dailyUse = new Map<number, number>();
+for (const p of PRODUCTS) {
+  if (!p[8]) continue;
+  for (const [ing, q] of Object.entries(p[6])) dailyUse.set(Number(ing), (dailyUse.get(Number(ing)) ?? 0) + (q * p[7]) / p[5] / p[8]);
+}
+const nice = (n: number) => (n >= 100 ? Math.ceil(n / 50) * 50 : n >= 10 ? Math.ceil(n / 5) * 5 : Math.ceil(n));
+const reorder = (ingredientId: number) => nice((dailyUse.get(ingredientId) ?? 1) * 3);
+
+const usable = (ingredientId: number, onDay: number, minDaysLeft = 0) =>
+  r3(batches.filter((b) => b.ingredientId === ingredientId && b.quantityRemaining > 0 && (!b.expiryDate || b.expiryDate >= day(onDay + minDaysLeft))).reduce((s, b) => s + b.quantityRemaining, 0));
+
+function moveIngredient(ingredientId: number, type: MovementType, quantity: number, reference: string, userId: number, createdAt: Date, reason?: string) {
+  const balance = r3(ingQty.get(ingredientId)! + quantity);
+  ingQty.set(ingredientId, balance);
+  movements.push({ ingredientId, type, quantity, balanceAfter: balance, reference, reason, userId, createdAt });
+}
+
+function moveProduct(productId: number, type: MovementType, quantity: number, reference: string, userId: number, createdAt: Date) {
+  const balance = stock.get(productId)! + quantity;
+  stock.set(productId, balance);
+  movements.push({ productId, type, quantity, balanceAfter: balance, reference, userId, createdAt });
+}
+
+/** Takes stock from batches, earliest expiry first. Production skips expired batches. */
+function consume(ingredientId: number, quantity: number, onDay: number, includeExpired = false) {
+  let left = quantity;
+  const list = batches
+    .filter((b) => b.ingredientId === ingredientId && b.quantityRemaining > 0 && (includeExpired || !b.expiryDate || b.expiryDate >= day(onDay)))
+    .sort((a, b) => (a.expiryDate?.getTime() ?? Infinity) - (b.expiryDate?.getTime() ?? Infinity) || a.id - b.id);
+  for (const b of list) {
+    const take = Math.min(left, b.quantityRemaining);
+    b.quantityRemaining = r3(b.quantityRemaining - take);
+    left = r3(left - take);
+    if (left <= 0) break;
+  }
+}
+
+function deliver(d: number, supplierId: number, lines: { ingredientId: number; quantity: number }[]) {
+  if (!lines.length) return;
+  const createdAt = at(d, 6, 30);
+  const reference = ref("DEL", createdAt);
+  const id = deliveries.length + 1;
+  deliveries.push({ id, reference, supplierId, deliveryDate: day(d), receivedById: INVENTORY, createdAt });
+  for (const line of lines) {
+    const shelfLife = INGREDIENTS[line.ingredientId - 1][4];
+    batches.push({ id: batches.length + 1, ingredientId: line.ingredientId, deliveryId: id, batchNumber: `${INGREDIENTS[line.ingredientId - 1][0].slice(4)}-${ymd(createdAt).slice(2)}`, quantityReceived: line.quantity, quantityRemaining: line.quantity, expiryDate: day(d + shelfLife), createdAt });
+    moveIngredient(line.ingredientId, "DELIVERY", line.quantity, reference, INVENTORY, createdAt);
+  }
+}
+
+function produce(d: number, productId: number, plannedQty: number, status: BatchStatus, staffId: number) {
+  const p = PRODUCTS[productId - 1];
+  const need = Object.entries(p[6]).map(([ing, q]) => ({ ingredientId: Number(ing), quantity: r3((q * plannedQty) / p[5]) }));
+  const createdAt = at(d < 0 ? d - 1 : -1, 15);
+  if (status === "COMPLETED" && need.some((n) => usable(n.ingredientId, d) < n.quantity)) return;
+  const id = prodBatches.length + 1;
+  const reference = ref("PB", createdAt);
+  const waste = status === "COMPLETED" && rand() < 0.3 ? between(1, Math.max(1, Math.round(plannedQty * 0.08))) : 0;
+  const completedAt = status === "COMPLETED" ? at(d, 7, slot++ * 4) : null;
+  prodBatches.push({ id, reference, productId, recipeId: productId, plannedQty, actualQty: status === "COMPLETED" ? plannedQty - waste : null, wasteQty: waste, productionDate: day(d), staffId, status, completedAt, createdAt });
+  if (status !== "COMPLETED") return;
+  for (const n of need) {
+    consume(n.ingredientId, n.quantity, d);
+    usages.push({ batchId: id, ingredientId: n.ingredientId, quantity: n.quantity });
+    moveIngredient(n.ingredientId, "PRODUCTION_USE", -n.quantity, reference, staffId, completedAt!);
+  }
+  moveProduct(productId, "PRODUCTION_OUTPUT", plannedQty - waste, reference, staffId, completedAt!);
+}
+
+function sell(d: number, minuteOfDay: number, lines: [number, number][]) {
+  const items = lines.map(([productId, want]) => [productId, Math.min(want, stock.get(productId)!)] as [number, number]).filter(([, q]) => q > 0);
+  if (!items.length) return;
+  const saleDate = at(d, Math.floor(minuteOfDay / 60), minuteOfDay % 60);
+  const id = sales.length + 1;
+  const reference = ref("SALE", saleDate);
+  const method = (["CASH", "CASH", "CARD", "CARD", "BANK_TRANSFER"] as PaymentMethod[])[between(0, 4)];
+  const staffId = rand() < 0.85 ? SALES : MANAGER;
+  sales.push({ id, reference, saleDate, staffId, total: items.reduce((s, [p, q]) => s + price(p) * q, 0), paymentMethod: method });
+  for (const [productId, quantity] of items) {
+    saleItems.push({ saleId: id, productId, quantity, unitPrice: price(productId) });
+    moveProduct(productId, "SALE", -quantity, reference, staffId, saleDate);
+  }
+}
+
+/** Adds an order and walks it through its statuses, writing the same history the application writes. */
+function order(o: { created: number; collect: number; hour: number; customerId: number; by: number; items: [number, number][]; to: OrderStatus; prepared?: number; special?: [string, string, string]; instructions?: string; collectionDetails?: string; cancelReason?: string }) {
+  if (["READY_FOR_COLLECTION", "COLLECTED"].includes(o.to) && o.items.some(([p, q]) => stock.get(p)! < q)) return;
+  const id = orders.length + 1;
+  const orderDate = at(o.created, 11, between(0, 59));
+  const reference = ref("ORD", orderDate);
+  const path: OrderStatus[] = ["RECEIVED", "CONFIRMED", "IN_PREPARATION", "READY_FOR_COLLECTION", "COLLECTED"];
+  const reached = o.to === "CANCELLED" ? 1 : path.indexOf(o.to);
+  const collectionAt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + o.collect, o.hour, 0);
+  const collectedAt = o.to === "COLLECTED" ? at(o.collect, o.hour, 5) : undefined;
+  orders.push({
+    id, reference, customerId: o.customerId, orderDate, collectionAt, totalCost: o.items.reduce((s, [p, q]) => s + price(p) * q, 0), status: o.to, isSpecial: !!o.special,
+    cakeSize: o.special?.[0], flavour: o.special?.[1], designNotes: o.special?.[2], instructions: o.instructions, collectionDetails: o.collectionDetails, cancelReason: o.cancelReason, collectedAt, createdById: o.by,
+  });
+  o.items.forEach(([productId, quantity], i) => orderItems.push({ orderId: id, productId, quantity, unitPrice: price(productId), prepared: reached >= 3 || i < (o.prepared ?? 0) }));
+  audits.push({ userId: o.by, action: "ORDER_STATUS", entity: "CustomerOrder", entityId: id, details: `${reference} created with status Received`, createdAt: orderDate });
+  for (let step = 1; step <= reached; step++) {
+    const when = step === 4 ? collectedAt! : step === 3 ? at(o.to === "COLLECTED" ? o.collect : 0, 8, 56) : at(Math.min(o.created + 1, -1), 9 + step);
+    if (step === 3) for (const [productId, quantity] of o.items) moveProduct(productId, "ORDER", -quantity, reference, SALES, when);
+    audits.push({ userId: SALES, action: "ORDER_STATUS", entity: "CustomerOrder", entityId: id, details: `${reference}: ${LABEL[path[step - 1]]} to ${LABEL[path[step]]}`, createdAt: when });
+  }
+  if (o.to === "CANCELLED") audits.push({ userId: MANAGER, action: "ORDER_CANCELLED", entity: "CustomerOrder", entityId: id, details: `${reference} cancelled (was Confirmed). Reason: ${o.cancelReason}`, createdAt: at(Math.min(o.created + 2, -1), 14) });
+}
+
+function simulate() {
+  const customers = [1, 2, 3, 4, 5];
+  for (let d = -DAYS; d <= 0; d++) {
+    // Deliveries: perishables every 3 days, everything else weekly. The last deliveries of yeast and cake flour are
+    // left out so those two end below their reorder level. One cream delivery on day -9 is oversized so part of it expires unused.
+    const lines = new Map<number, { ingredientId: number; quantity: number }[]>();
+    INGREDIENTS.forEach((ing, i) => {
+      const id = i + 1;
+      const due = ing[5] ? (d + DAYS) % 3 === 0 : (d + DAYS) % 7 === 0;
+      if (!due || (d > -7 && (id === 7 || id === 2))) return;
+      const cover = ing[5] ? 4 : 11;
+      let quantity = nice((dailyUse.get(id) ?? 1) * cover - usable(id, d, 2));
+      if (id === 11 && d === -9) {
+        quantity += 6;
+        oversizedCream = deliveries.length + lines.size + (lines.has(ing[3]) ? 0 : 1);
+      }
+      if (quantity > 0) lines.set(ing[3], [...(lines.get(ing[3]) ?? []), { ingredientId: id, quantity }]);
+    });
+    for (const [supplierId, l] of lines) deliver(d, supplierId, l);
+
+    if (d === 0) break;
+    // Production first, then orders made ready, then counter sales through the day.
+    slot = 0;
+    // Expired stock is written off as waste (one cream batch is left for the demonstration).
+    for (const b of batches) {
+      if (b.quantityRemaining > 0 && b.expiryDate && b.expiryDate < day(d) && !(b.ingredientId === 11 && b.deliveryId === oversizedCream)) writeOff(d, b);
+    }
+    // Each product is baked when its stock runs low, so production follows demand.
+    PRODUCTS.forEach((p, i) => {
+      if (p[8] && stock.get(i + 1)! < p[7] * 0.4) produce(d, i + 1, p[7], "COMPLETED", i % 2 ? BAKER2 : BAKER);
+    });
+    // A collected customer order every fourth day; every third of those is a special cake order.
+    if ((d + DAYS) % 4 === 2 && d < -2) {
+      const special = (d + DAYS) % 12 === 2;
+      if (special) produce(d, 8, 1, "COMPLETED", BAKER);
+      order({
+        created: d - 2, collect: d, hour: 16, customerId: customers[(d + DAYS) % 5], by: SALES, to: "COLLECTED",
+        items: special ? [[8, 1]] : [[between(1, 4), between(2, 5)], [between(9, 12), between(4, 8)]],
+        special: special ? ["1.5 kg, two tiers", "Vanilla with strawberry filling", "White icing, name written in blue, sugar flowers on top"] : undefined,
+      });
+    }
+    // Stock adjustments that appear in the audit log.
+    if (d === -15) moveAdjust(d, 5, "WASTE", -12, "Tray of eggs dropped in the store room");
+    if (d === -8) moveAdjust(d, 3, "ADJUSTMENT", -1.5, "Stock count: bag weighed less than recorded");
+    const demand = new Map<number, number>(PRODUCTS.map((p, i) => [i + 1, Math.round(p[9] * (0.85 + rand() * 0.3))]));
+    for (let n = 0; n < SALES_PER_DAY; n++) {
+      const picks: [number, number][] = [];
+      for (const productId of [...demand.keys()].sort(() => rand() - 0.5)) {
+        const left = demand.get(productId)!;
+        if (left <= 0 || picks.length === 4) continue;
+        const want = Math.min(left, between(1, Math.max(1, Math.round(PRODUCTS[productId - 1][9] / 6))));
+        picks.push([productId, want]);
+        demand.set(productId, left - want);
+      }
+      sell(d, 8 * 60 + 30 + n * 23, picks);
+    }
+  }
+
+  // Events recorded in the audit log during the period.
+  audits.push({ userId: MANAGER, action: "PRICE_CHANGED", entity: "Product", entityId: 1, details: "BR-001 White Sandwich Loaf: MVR 23.00 to MVR 25.00", createdAt: at(-20, 10) });
+  audits.push({ userId: ADMIN, action: "SETTINGS_CHANGED", entity: "SystemSetting", entityId: 0, details: "Customer access on; near-expiry warning 3 days", createdAt: at(-40, 9) });
+
+  // Today's production plan: one batch finished, one in progress, two planned (one with ingredients short), and tomorrow's plan.
+  produce(0, 1, 40, "COMPLETED", BAKER);
+  produce(0, 9, 30, "COMPLETED", BAKER2);
+  produce(0, 3, 24, "IN_PROGRESS", BAKER);
+  produce(0, 10, 24, "PLANNED", BAKER2);
+  produce(0, 5, 40, "PLANNED", BAKER);
+  produce(1, 1, 40, "PLANNED", BAKER);
+  produce(1, 2, 20, "PLANNED", BAKER2);
+  sell(0, 0, [[1, 6], [9, 4]]);
+  sell(0, 0, [[1, 3], [13, 2]]);
+
+  // Open orders in every status.
+  order({ created: -1, collect: 2, hour: 15, customerId: 6, by: CUSTOMER_USER, to: "RECEIVED", items: [[8, 1]], special: ["2 kg, square", "Chocolate", "Football pitch design, green icing, Happy 10th Birthday Yaish"], instructions: "No nuts please.", collectionDetails: "My brother Ali will collect it." });
+  order({ created: -1, collect: 1, hour: 10, customerId: 2, by: SALES, to: "RECEIVED", items: [[3, 4], [11, 12]] });
+  order({ created: -2, collect: 1, hour: 17, customerId: 3, by: SALES, to: "CONFIRMED", items: [[5, 1], [13, 3]] });
+  order({ created: -2, collect: 0, hour: 18, customerId: 4, by: SALES, to: "IN_PREPARATION", prepared: 1, items: [[1, 5], [14, 4]] });
+  order({ created: -3, collect: 1, hour: 12, customerId: 1, by: SALES, to: "IN_PREPARATION", items: [[8, 1]], special: ["1 kg, round", "Red velvet", "Gold number 30 on top, cream frosting"], collectionDetails: "Customer will call before collecting." });
+  order({ created: -2, collect: 0, hour: 16, customerId: 5, by: SALES, to: "READY_FOR_COLLECTION", items: [[9, 6], [1, 4]] });
+  order({ created: -6, collect: -3, hour: 15, customerId: 2, by: SALES, to: "CANCELLED", items: [[6, 1]], cancelReason: "Customer phoned to cancel, event postponed" });
+}
+
+/** Writes off what is left of an expired batch. */
+function writeOff(d: number, b: Batch) {
+  const createdAt = at(d, 6, 10);
+  const ing = INGREDIENTS[b.ingredientId - 1];
+  const quantity = b.quantityRemaining;
+  b.quantityRemaining = 0;
+  const reason = `Expired batch ${b.batchNumber} written off`;
+  moveIngredient(b.ingredientId, "WASTE", -quantity, ref("ADJ", createdAt), INVENTORY, createdAt, reason);
+  audits.push({ userId: INVENTORY, action: "STOCK_ADJUSTED", entity: "Ingredient", entityId: b.ingredientId, details: `${ing[1]}: -${quantity} ${ing[2]} (waste). Reason: ${reason}`, createdAt });
+}
+
+function moveAdjust(d: number, ingredientId: number, type: "WASTE" | "ADJUSTMENT", quantity: number, reason: string) {
+  const createdAt = at(d, 8, 58);
+  const reference = ref("ADJ", createdAt);
+  consume(ingredientId, -quantity, d, true);
+  moveIngredient(ingredientId, type, quantity, reference, INVENTORY, createdAt, reason);
+  const ing = INGREDIENTS[ingredientId - 1];
+  audits.push({ userId: INVENTORY, action: "STOCK_ADJUSTED", entity: "Ingredient", entityId: ingredientId, details: `${ing[1]}: ${quantity} ${ing[2]} (${type === "WASTE" ? "waste" : "adjustment"}). Reason: ${reason}`, createdAt });
 }
 
 async function main() {
-  await clear();
-  const hash = await bcrypt.hash("Bakery@123", 10);
-
-  // ---------- Users ----------
-  const staff: [string, string, Role][] = [
-    ["admin", "Aishath Nadha", "ADMIN"],
-    ["manager", "Ibrahim Rasheed", "MANAGER"],
-    ["baker", "Mohamed Shiyam", "PRODUCTION"],
-    ["baker2", "Hawwa Leena", "PRODUCTION"],
-    ["sales", "Fathimath Zuha", "SALES"],
-    ["inventory", "Ali Naseem", "INVENTORY"],
-  ];
-  const users: Record<string, number> = {};
-  for (const [username, fullName, role] of staff) {
-    const u = await prisma.user.create({ data: { username, fullName, role, passwordHash: hash, email: `${username}@sunrisebakery.test` } });
-    users[username] = u.id;
+  simulate();
+  // Check that the simulation is consistent before writing anything.
+  for (const [id, q] of ingQty) {
+    const inBatches = r3(batches.filter((b) => b.ingredientId === id).reduce((s, b) => s + b.quantityRemaining, 0));
+    if (Math.abs(inBatches - q) > 0.001 || q < 0) throw new Error(`Seed error: ${INGREDIENTS[id - 1][1]} balance ${q} does not match batches ${inBatches}`);
   }
-  const custUser = await prisma.user.create({
-    data: { username: "customer", fullName: "Mariyam Shifa", role: "CUSTOMER", passwordHash: hash, email: "shifa@example.test" },
+  for (const [id, q] of stock) if (q < 0) throw new Error(`Seed error: negative stock for ${PRODUCTS[id - 1][1]}`);
+
+  // Empty the tables, children first, and restart the id counters.
+  const tables = ["audit_logs", "sale_items", "sales", "order_items", "customer_orders", "customers", "stock_movements", "production_ingredient_usage", "production_batches", "recipe_ingredients", "recipes", "ingredient_batches", "ingredient_deliveries", "ingredients", "suppliers", "products", "product_categories", "system_settings", "users"];
+  await prisma.$executeRawUnsafe("SET FOREIGN_KEY_CHECKS = 0");
+  for (const t of tables) await prisma.$executeRawUnsafe(`TRUNCATE TABLE \`${t}\``);
+  await prisma.$executeRawUnsafe("SET FOREIGN_KEY_CHECKS = 1");
+
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  await prisma.user.createMany({ data: USERS.map(([username, fullName, role], i) => ({ id: i + 1, username, fullName, role, passwordHash, createdAt: at(-DAYS - 5, 9) })) });
+  await prisma.systemSetting.createMany({ data: [{ key: "customer_access", value: "true" }, { key: "near_expiry_days", value: "3" }] });
+  await prisma.productCategory.createMany({ data: CATEGORIES.map((name, i) => ({ id: i + 1, name })) });
+  await prisma.product.createMany({
+    data: [
+      ...PRODUCTS.map((p, i) => ({ id: i + 1, code: p[0], name: p[1], categoryId: p[2], sellingPrice: p[3], description: p[4], stockQty: stock.get(i + 1)!, createdAt: at(-DAYS - 5, 9) })),
+      { id: PRODUCTS.length + 1, code: "PS-005", name: "Almond Tart", categoryId: 3, sellingPrice: 45, description: "Shortcrust tart with almond cream. No longer produced.", stockQty: 0, isActive: false, createdAt: at(-DAYS - 5, 9) },
+    ],
   });
-
-  await prisma.systemSetting.create({ data: { id: 1, customerAccessEnabled: true, nearExpiryDays: 7, updatedById: users.admin } });
-
-  // ---------- Categories & products ----------
-  const cats: Record<string, number> = {};
-  for (const [name, description] of [
-    ["Bread", "Loaves, rolls and buns baked daily"],
-    ["Cakes", "Ready-made cakes and slices"],
-    ["Pastries", "Croissants, puffs and danishes"],
-    ["Biscuits", "Cookies and biscuits"],
-    ["Custom Cakes", "Made-to-order celebration cakes"],
-  ]) {
-    cats[name] = (await prisma.productCategory.create({ data: { name, description } })).id;
-  }
-
-  const productData: [string, string, string, string, number, boolean?][] = [
-    ["BR-001", "White Sandwich Loaf", "Bread", "Soft white loaf, 800 g, sliced", 28],
-    ["BR-002", "Wholemeal Loaf", "Bread", "Wholemeal flour loaf, 800 g", 32],
-    ["BR-003", "Dinner Rolls (6 pack)", "Bread", "Soft milk rolls, pack of six", 22],
-    ["BR-004", "Garlic Baguette", "Bread", "Crusty baguette with garlic butter", 25],
-    ["CK-001", "Chocolate Fudge Slice", "Cakes", "Rich chocolate cake slice with fudge icing", 35],
-    ["CK-002", "Vanilla Sponge Cake", "Cakes", "Whole 7-inch vanilla sponge with buttercream", 180],
-    ["CK-003", "Carrot Cake Slice", "Cakes", "Spiced carrot cake with cream cheese frosting", 38],
-    ["PS-001", "Butter Croissant", "Pastries", "Classic all-butter croissant", 18],
-    ["PS-002", "Chicken Puff", "Pastries", "Puff pastry filled with spiced chicken", 15],
-    ["PS-003", "Apple Danish", "Pastries", "Danish pastry with apple and cinnamon", 22],
-    ["BS-001", "Chocolate Chip Cookies (pack)", "Biscuits", "Pack of eight cookies", 30],
-    ["BS-002", "Butter Shortbread (pack)", "Biscuits", "Pack of ten shortbread fingers", 34],
-    ["CC-001", "Custom Celebration Cake", "Custom Cakes", "Price per kg; design agreed with customer", 450, false],
-    ["CC-002", "Custom Cupcake Box (12)", "Custom Cakes", "Twelve decorated cupcakes to order", 260, false],
-  ];
-  const products: Record<string, { id: number; price: number }> = {};
-  for (const [code, name, cat, description, price, track] of productData) {
-    const p = await prisma.product.create({
-      data: { code, name, categoryId: cats[cat], description, sellingPrice: D(price), trackStock: track ?? true },
-    });
-    products[code] = { id: p.id, price };
-  }
-  await prisma.product.create({
-    data: { code: "PS-004", name: "Cheese Twist", categoryId: cats["Pastries"], description: "Discontinued item", sellingPrice: D(14), isActive: false },
+  await prisma.supplier.createMany({ data: SUPPLIERS.map(([name, contactPerson, phone, email, address], i) => ({ id: i + 1, name, contactPerson, phone, email, address })) });
+  await prisma.ingredient.createMany({ data: INGREDIENTS.map(([code, name, unit, supplierId], i) => ({ id: i + 1, code, name, unit, supplierId, currentQty: ingQty.get(i + 1)!, reorderLevel: reorder(i + 1) })) });
+  await prisma.recipe.createMany({ data: PRODUCTS.map((p, i) => ({ id: i + 1, productId: i + 1, name: `${p[1]} standard recipe`, standardYield: p[5], createdAt: at(-DAYS - 5, 9) })) });
+  await prisma.recipeIngredient.createMany({ data: PRODUCTS.flatMap((p, i) => Object.entries(p[6]).map(([ing, quantity]) => ({ recipeId: i + 1, ingredientId: Number(ing), quantity }))) });
+  await prisma.ingredientDelivery.createMany({ data: deliveries });
+  await prisma.ingredientBatch.createMany({ data: batches });
+  await prisma.productionBatch.createMany({ data: prodBatches });
+  await prisma.productionIngredientUsage.createMany({ data: usages });
+  await prisma.customer.createMany({
+    data: [
+      { id: 1, name: "Moosa Hameed", phone: "7771201" }, { id: 2, name: "Shifna Ali", phone: "7773412" }, { id: 3, name: "Yoosuf Waheed", phone: "9905521" },
+      { id: 4, name: "Khadheeja Latheef", phone: "7788430" }, { id: 5, name: "Nashwa Saeed", phone: "9912076" },
+      { id: 6, name: "Aminath Leena", phone: "7654321", email: "leena@example.com", userId: CUSTOMER_USER },
+    ],
   });
+  await prisma.customerOrder.createMany({ data: orders });
+  await prisma.orderItem.createMany({ data: orderItems });
+  await prisma.sale.createMany({ data: sales });
+  await prisma.saleItem.createMany({ data: saleItems });
+  await prisma.stockMovement.createMany({ data: movements });
+  await prisma.auditLog.createMany({ data: [...audits].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()) });
 
-  // ---------- Suppliers ----------
-  const supplierData: [string, string, string, string][] = [
-    ["Island Flour Mills", "Ahmed Faiz", "+960 330 1122", "orders@islandflour.test"],
-    ["Fresh Dairy Maldives", "Sana Ali", "+960 331 4455", "sales@freshdairy.test"],
-    ["Ocean Wholesale Traders", "Hussain Nizar", "+960 332 7788", "info@oceanwholesale.test"],
-    ["Sweet Supplies Pvt Ltd", "Nisha Rauf", "+960 333 9900", "hello@sweetsupplies.test"],
-  ];
-  const sup: Record<string, number> = {};
-  for (const [name, contactPerson, phone, email] of supplierData) {
-    sup[name] = (await prisma.supplier.create({ data: { name, contactPerson, phone, email, address: "Male', Maldives" } })).id;
-  }
-
-  // ---------- Ingredients ----------
-  const ingData: [string, string, string, number, string][] = [
-    ["ING-001", "Bread Flour", "kg", 40, "Island Flour Mills"],
-    ["ING-002", "Wholemeal Flour", "kg", 15, "Island Flour Mills"],
-    ["ING-003", "Plain Flour", "kg", 25, "Island Flour Mills"],
-    ["ING-004", "Caster Sugar", "kg", 20, "Sweet Supplies Pvt Ltd"],
-    ["ING-005", "Unsalted Butter", "kg", 15, "Fresh Dairy Maldives"],
-    ["ING-006", "Eggs", "pcs", 120, "Ocean Wholesale Traders"],
-    ["ING-007", "Fresh Milk", "L", 20, "Fresh Dairy Maldives"],
-    ["ING-008", "Dry Yeast", "kg", 2, "Island Flour Mills"],
-    ["ING-009", "Salt", "kg", 3, "Ocean Wholesale Traders"],
-    ["ING-010", "Cocoa Powder", "kg", 4, "Sweet Supplies Pvt Ltd"],
-    ["ING-011", "Chocolate Chips", "kg", 5, "Sweet Supplies Pvt Ltd"],
-    ["ING-012", "Cream Cheese", "kg", 4, "Fresh Dairy Maldives"],
-    ["ING-013", "Carrots", "kg", 5, "Ocean Wholesale Traders"],
-    ["ING-014", "Chicken (cooked, diced)", "kg", 6, "Ocean Wholesale Traders"],
-    ["ING-015", "Apples", "kg", 5, "Ocean Wholesale Traders"],
-    ["ING-016", "Garlic Butter", "kg", 2, "Fresh Dairy Maldives"],
-    ["ING-017", "Vanilla Extract", "L", 0.5, "Sweet Supplies Pvt Ltd"],
-  ];
-  const ing: Record<string, number> = {};
-  for (const [code, name, unit, reorder, s] of ingData) {
-    ing[code] = (await prisma.ingredient.create({ data: { code, name, unit, reorderLevel: D(reorder), supplierId: sup[s] } })).id;
-  }
-
-  // ---------- Opening stock ----------
-  // Work out how much each ingredient the last 14 days of production will use, and receive that
-  // as an older "opening stock" batch (expiring first, so it is used up first). Later deliveries
-  // then determine today's stock levels, including deliberate low-stock and near-expiry cases.
-  const usage: Record<string, number> = {};
-  for (let day = -14; day <= -1; day++) {
-    const plan = [...DAILY, ...OCCASIONAL.filter((_, i) => (day + i) % 3 === 0)];
-    for (const [pcode, planned] of plan) {
-      const r = RECIPES.find((x) => x[0] === pcode)!;
-      for (const [c, q] of r[3]) usage[c] = (usage[c] ?? 0) + Math.round(q * (planned / r[2]) * 1000) / 1000;
-    }
-  }
-  const bySupplier = new Map<string, [string, number, number | null][]>();
-  for (const [code, , , , s] of ingData) {
-    if (!usage[code]) continue;
-    const list = bySupplier.get(s) ?? [];
-    list.push([code, Math.round(usage[code] * 1000) / 1000, -5]);
-    bySupplier.set(s, list);
-  }
-
-  // ---------- Deliveries (stock receipts with batches & expiry dates) ----------
-  // [ingredient code, qty, expiry days from now (null = no expiry)]
-  const deliveries: { supplier: string; daysAgo: number; lines: [string, number, number | null][] }[] = [
-    ...[...bySupplier].map(([supplier, lines]) => ({ supplier, daysAgo: 45, lines })),
-    { supplier: "Island Flour Mills", daysAgo: 40, lines: [["ING-001", 150, 120], ["ING-002", 50, 110], ["ING-003", 80, 130], ["ING-008", 1.5, 200], ["ING-009", 10, null]] },
-    { supplier: "Sweet Supplies Pvt Ltd", daysAgo: 35, lines: [["ING-004", 60, 300], ["ING-010", 3, 250], ["ING-011", 14, 180], ["ING-017", 2, 400]] },
-    { supplier: "Fresh Dairy Maldives", daysAgo: 20, lines: [["ING-005", 30, 25], ["ING-007", 25, -2], ["ING-012", 8, 4], ["ING-016", 2, 20]] },
-    { supplier: "Ocean Wholesale Traders", daysAgo: 10, lines: [["ING-006", 360, 12], ["ING-013", 12, 5], ["ING-014", 10, 3], ["ING-015", 12, 9]] },
-    { supplier: "Fresh Dairy Maldives", daysAgo: 3, lines: [["ING-007", 30, 6], ["ING-005", 20, 40]] },
-    { supplier: "Island Flour Mills", daysAgo: 2, lines: [["ING-001", 60, 150]] },
-  ];
-  const delSeq: Record<string, number> = {};
-  for (const d of deliveries) {
-    const when = daysFromNow(-d.daysAgo, 8);
-    const code = dayCode(when);
-    delSeq[code] = (delSeq[code] ?? 0) + 1;
-    const reference = `DEL-${code}-${String(delSeq[code]).padStart(4, "0")}`;
-    await prisma.$transaction(async (tx) => {
-      const delivery = await tx.ingredientDelivery.create({
-        data: { reference, supplierId: sup[d.supplier], deliveryDate: dateOnly(-d.daysAgo), receivedById: users.inventory },
-      });
-      let i = 1;
-      for (const [code2, q, exp] of d.lines) {
-        await receiveIngredientBatch(tx, {
-          ingredientId: ing[code2], deliveryId: delivery.id, batchNumber: `${code2.slice(4)}-${code}-${i++}`,
-          quantity: q, expiryDate: exp === null ? null : dateOnly(exp), reference, userId: users.inventory,
-        });
-      }
-    });
-  }
-  // Backdate delivery stock movements to their delivery dates for realistic history.
-  await prisma.$executeRawUnsafe(
-    "UPDATE stock_movements sm JOIN ingredient_deliveries d ON sm.reference = d.reference SET sm.created_at = d.delivery_date + INTERVAL 3 HOUR",
-  );
-
-  // ---------- Recipes ----------
-  // [product, name, yield, [[ingredient, qty]]]
-  const recipes: Record<string, number> = {};
-  for (const [pcode, name, yieldQty, lines] of RECIPES) {
-    const r = await prisma.recipe.create({
-      data: {
-        productId: products[pcode].id, name, standardYield: yieldQty,
-        ingredients: { create: lines.map(([c, q]) => ({ ingredientId: ing[c], quantity: D(q) })) },
-      },
-    });
-    recipes[pcode] = r.id;
-  }
-
-  // ---------- Completed production over the last 14 days ----------
-  const pbSeq: Record<string, number> = {};
-  for (let day = -14; day <= -1; day++) {
-    const when = daysFromNow(day, 6);
-    const plan = [...DAILY, ...OCCASIONAL.filter((_, i) => (day + i) % 3 === 0)];
-    for (const [pcode, planned] of plan) {
-      const code = dayCode(when);
-      pbSeq[code] = (pbSeq[code] ?? 0) + 1;
-      const batchCode = `PB-${code}-${String(pbSeq[code]).padStart(4, "0")}`;
-      const actual = Math.max(0, planned - randInt(0, Math.ceil(planned * 0.12)));
-      const waste = randInt(0, Math.ceil(planned * 0.08));
-      await prisma.$transaction(async (tx) => {
-        const batch = await tx.productionBatch.create({
-          data: {
-            batchCode, productId: products[pcode].id, recipeId: recipes[pcode], plannedQty: planned, actualQty: actual, wasteQty: waste,
-            productionDate: dateOnly(day), responsibleId: day % 2 === 0 ? users.baker : users.baker2, status: "COMPLETED", completedAt: when,
-          },
-        });
-        const recipe = await tx.recipe.findUniqueOrThrow({ where: { id: recipes[pcode] }, include: { ingredients: true } });
-        for (const ri of recipe.ingredients) {
-          const need = Math.round(Number(ri.quantity) * (planned / recipe.standardYield) * 1000) / 1000;
-          const allocations = await consumeIngredient(tx, {
-            ingredientId: ri.ingredientId, quantity: need, movementType: "PRODUCTION_USE", reference: batchCode, userId: batch.responsibleId, allowExpired: true,
-          });
-          for (const a of allocations) {
-            await tx.productionIngredientUsage.create({
-              data: { productionBatchId: batch.id, ingredientId: ri.ingredientId, ingredientBatchId: a.batchId, quantityUsed: D(a.quantity) },
-            });
-          }
-        }
-        if (actual > 0) await changeProductStock(tx, { productId: products[pcode].id, delta: actual, movementType: "PRODUCTION_OUTPUT", reference: batchCode, userId: batch.responsibleId });
-        if (waste > 0) await changeProductStock(tx, { productId: products[pcode].id, delta: -waste, movementType: "WASTE", reference: batchCode, reason: "Damaged or wasted in production", userId: batch.responsibleId });
-      });
-      await prisma.$executeRawUnsafe(`UPDATE stock_movements SET created_at = ? WHERE reference = ?`, when, batchCode);
-    }
-  }
-
-  // ---------- Today's production plan ----------
-  const today = daysFromNow(0, 6);
-  for (const [pcode, planned, status] of [
-    ["BR-001", 40, "PLANNED"], ["PS-001", 60, "PLANNED"], ["CK-003", 24, "IN_PROGRESS"], ["BR-004", 60, "PLANNED"],
-  ] as [string, number, "PLANNED" | "IN_PROGRESS"][]) {
-    const code = dayCode(today);
-    pbSeq[code] = (pbSeq[code] ?? 0) + 1;
-    await prisma.productionBatch.create({
-      data: {
-        batchCode: `PB-${code}-${String(pbSeq[code]).padStart(4, "0")}`, productId: products[pcode].id, recipeId: recipes[pcode],
-        plannedQty: planned, productionDate: dateOnly(0), responsibleId: users.baker, status,
-      },
-    });
-  }
-
-  // ---------- Counter sales over the last 60 days ----------
-  const sellable = ["BR-001", "BR-002", "BR-003", "BR-004", "CK-001", "CK-003", "PS-001", "PS-002", "PS-003", "BS-001", "BS-002", "CK-002"];
-  const popularity = [9, 3, 6, 3, 7, 4, 10, 9, 4, 5, 3, 1];
-  const weighted = sellable.flatMap((c, i) => Array(popularity[i]).fill(c) as string[]);
-  const methods = ["CASH", "CASH", "CARD", "CARD", "BANK_TRANSFER"] as const;
-  for (let day = -60; day <= 0; day++) {
-    const count = day === 0 ? 12 : randInt(22, 30);
-    for (let n = 0; n < count; n++) {
-      const when = daysFromNow(day, randInt(7, 19), randInt(0, 59));
-      if (when > new Date()) continue;
-      const lines = new Map<string, number>();
-      for (let k = 0; k < randInt(1, 3); k++) {
-        const c = weighted[randInt(0, weighted.length - 1)];
-        lines.set(c, (lines.get(c) ?? 0) + randInt(1, 3));
-      }
-      const code = dayCode(when);
-      const ref = `SAL-${code}-${String(n + 1).padStart(4, "0")}`;
-      const items = [...lines].map(([c, q]) => ({ productId: products[c].id, quantity: q, unitPrice: D(products[c].price) }));
-      const total = items.reduce((s, i) => s + Number(i.unitPrice) * i.quantity, 0);
-      await prisma.sale.create({
-        data: { reference: ref, saleDate: when, staffId: users.sales, total: D(total), paymentMethod: methods[randInt(0, 4)], items: { create: items } },
-      });
-    }
-  }
-  // Recent counter sales (last 14 days) reduce product stock so availability is realistic.
-  const recentSales = await prisma.saleItem.findMany({
-    where: { sale: { saleDate: { gte: daysFromNow(-14, 0) } } },
-    include: { sale: true },
-    orderBy: { sale: { saleDate: "asc" } },
-  });
-  for (const si of recentSales) {
-    await prisma.$transaction(async (tx) => {
-      const p = await tx.product.findUniqueOrThrow({ where: { id: si.productId } });
-      const take = Math.min(p.stockQty, si.quantity);
-      if (take > 0) await changeProductStock(tx, { productId: si.productId, delta: -take, movementType: "SALE", reference: si.sale.reference, userId: users.sales });
-    });
-    await prisma.$executeRawUnsafe(`UPDATE stock_movements SET created_at = ? WHERE reference = ? AND product_id = ?`, si.sale.saleDate, si.sale.reference, si.productId);
-  }
-
-  // ---------- Customers & orders ----------
-  const shifa = await prisma.customer.create({ data: { fullName: "Mariyam Shifa", phone: "+960 777 1234", email: "shifa@example.test", userId: custUser.id } });
-  const custs = [shifa.id];
-  for (const [fullName, phone] of [["Ahmed Imran", "+960 778 2345"], ["Aminath Rifa", "+960 779 3456"], ["Hassan Zahir", "+960 760 4567"], ["Sunset Café", "+960 300 5566"]]) {
-    custs.push((await prisma.customer.create({ data: { fullName, phone } })).id);
-  }
-  type O = { c: number; days: number; hour: number; status: OrderStatus; items: [string, number][]; special?: Partial<Prisma.CustomerOrderCreateInput>; prep?: boolean; cancel?: string };
-  const orders: O[] = [
-    { c: 1, days: -6, hour: 10, status: "COLLECTED", items: [["BR-001", 10], ["PS-002", 20]], prep: true },
-    { c: 4, days: -4, hour: 7, status: "COLLECTED", items: [["PS-001", 30], ["CK-001", 12]], prep: true },
-    { c: 2, days: -2, hour: 15, status: "CANCELLED", items: [["CK-002", 1]], cancel: "Customer changed event date" },
-    { c: 0, days: 0, hour: 17, status: "READY_FOR_COLLECTION", items: [["BR-003", 2], ["BS-001", 2]], prep: true },
-    { c: 3, days: 1, hour: 11, status: "IN_PREPARATION", items: [["PS-002", 25]] },
-    { c: 4, days: 1, hour: 7, status: "CONFIRMED", items: [["PS-001", 40], ["PS-003", 20]] },
-    {
-      c: 0, days: 3, hour: 16, status: "CONFIRMED", items: [["CC-001", 2]],
-      special: { isSpecial: true, cakeSize: "2 kg, round, two tiers", flavour: "Chocolate with salted caramel", designNotes: "Pastel blue, gold lettering 'Happy 30th Zara', fresh flowers on top", specialInstructions: "No nuts. Candles to be included.", collectionDetails: "Collect from counter; customer will bring cake box" },
-    },
-    {
-      c: 2, days: 5, hour: 10, status: "RECEIVED", items: [["CC-002", 2]],
-      special: { isSpecial: true, cakeSize: "24 standard cupcakes", flavour: "Vanilla and red velvet", designNotes: "Pink and white swirl, unicorn toppers", specialInstructions: "Birthday party for 6-year-old", collectionDetails: "Collection 10:00, side entrance" },
-    },
-    { c: 1, days: 2, hour: 9, status: "RECEIVED", items: [["BR-002", 5], ["BS-002", 4]] },
-  ];
-  const ordSeq: Record<string, number> = {};
-  for (const o of orders) {
-    const orderDate = daysFromNow(Math.min(o.days, 0) - 2, 10);
-    const code = dayCode(orderDate);
-    ordSeq[code] = (ordSeq[code] ?? 0) + 1;
-    const reference = `ORD-${code}-${String(ordSeq[code]).padStart(4, "0")}`;
-    const items = o.items.map(([c, q]) => ({ productId: products[c].id, quantity: q, unitPrice: D(products[c].price) }));
-    const total = items.reduce((s, i) => s + Number(i.unitPrice) * i.quantity, 0);
-    const created = await prisma.customerOrder.create({
-      data: {
-        reference, customerId: custs[o.c], orderDate, collectionAt: daysFromNow(o.days, o.hour), totalCost: D(total), status: o.status,
-        preparationConfirmed: !!o.prep, cancellationReason: o.cancel, createdById: o.c === 0 ? null : users.sales,
-        ...(o.special as object), items: { create: items },
-      },
-    });
-    // Order history for the audit trail: creation plus each status step reached.
-    const actor = o.c === 0 ? custUser.id : users.sales;
-    await prisma.auditLog.create({ data: { userId: actor, action: "ORDER_CREATED", entity: "CustomerOrder", entityId: String(created.id), details: JSON.stringify({ reference, total: total.toFixed(2) }), createdAt: orderDate } });
-    const flow = ["RECEIVED", "CONFIRMED", "IN_PREPARATION", "READY_FOR_COLLECTION", "COLLECTED"];
-    const reached = o.status === "CANCELLED" ? 1 : flow.indexOf(o.status);
-    for (let i = 1; i <= reached; i++) {
-      if (flow[i] === "READY_FOR_COLLECTION") await prisma.auditLog.create({ data: { userId: users.baker, action: "ORDER_PREPARED", entity: "CustomerOrder", entityId: String(created.id), details: JSON.stringify({ reference }), createdAt: new Date(orderDate.getTime() + i * 3600e3 - 600e3) } });
-      await prisma.auditLog.create({ data: { userId: users.sales, action: "ORDER_STATUS", entity: "CustomerOrder", entityId: String(created.id), details: JSON.stringify({ reference, from: flow[i - 1], to: flow[i] }), createdAt: new Date(orderDate.getTime() + i * 3600e3) } });
-    }
-  }
-
-  // ---------- A few stock adjustments & audit entries ----------
-  await prisma.$transaction(async (tx) => {
-    await consumeIngredient(tx, { ingredientId: ing["ING-006"], quantity: 12, movementType: "ADJUSTMENT", reference: "ADJ", reason: "Broken eggs found during stock count", userId: users.inventory, allowExpired: true });
-    await tx.auditLog.create({ data: { userId: users.inventory, action: "STOCK_ADJUSTMENT", entity: "Ingredient", entityId: String(ing["ING-006"]), details: JSON.stringify({ change: -12, reason: "Broken eggs found during stock count" }) } });
-    await tx.auditLog.create({ data: { userId: users.manager, action: "PRICE_CHANGE", entity: "Product", entityId: String(products["PS-001"].id), details: JSON.stringify({ code: "PS-001", from: "16.00", to: "18.00" }) } });
-    const cancelled = await tx.customerOrder.findFirstOrThrow({ where: { status: "CANCELLED" } });
-    await tx.auditLog.create({ data: { userId: users.manager, action: "ORDER_CANCELLED", entity: "CustomerOrder", entityId: String(cancelled.id), details: JSON.stringify({ reference: cancelled.reference, reason: cancelled.cancellationReason }) } });
-  });
-
-  console.log("Seed complete. Staff logins: admin, manager, baker, sales, inventory | customer login: customer | password: Bakery@123");
+  console.log(`Seeded ${deliveries.length} deliveries, ${prodBatches.length} production batches, ${sales.length} sales, ${orders.length} orders, ${movements.length} stock movements.`);
+  console.log(`Demo accounts: ${USERS.map((u) => u[0]).join(", ")} (password ${DEMO_PASSWORD})`);
 }
 
-main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());
+main().finally(() => prisma.$disconnect());
