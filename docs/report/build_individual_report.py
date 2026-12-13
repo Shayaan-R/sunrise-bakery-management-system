@@ -1,54 +1,103 @@
-"""Writes the individual report draft (word limit 1500) in the required format.
+"""Writes one individual report draft (word limit 1500) per group member, in the required format.
 Usage: python docs/report/build_individual_report.py
-[[Double brackets]] mark facts only the student knows; they are highlighted yellow in the document."""
+Writes docs/report/Individual_Report_<Name>.docx for every member in docs/TEAM.md.
+[[Double brackets]], if any, are highlighted yellow in the document."""
 import re
 from pathlib import Path
 from docx import Document
 from docx.enum.text import WD_COLOR_INDEX
 
-doc = Document()
+EXTRA = {'Shayaan Rasheed': {'attended': 27, 'team': 'Leading the group taught me that a plan only works if everyone understands it. In the first sprint I assumed the others would read the architecture notes; in practice they built faster once I walked each of them through one complete change, from the page to the service method.', 'problem': 'Three-week sprints were right for the modules, but Sprint 3 was tight because production depended on inventory work that finished late in Sprint 2.', 'diagram': 'Drawing the production activity diagram showed that the ingredient check is needed twice, when the batch is started and when it is finalised, before any code was written.', 'teamwork': "When Mohamed's inventory work ran late, we agreed the consume and usable method signatures in one meeting, so I could build production against them while he finished.", 'differently': 'If I did the project again, I would agree all the shared method signatures in the design phase, and spend more time pairing with each member at the start of Sprint 1.'}, 'Ismail Firushan Mohamed': {'attended': 26, 'team': "I learned that a small module still depends on everyone else. My counter sales screen could only be finished once product stock was being added by production, so I had to plan my work around Shayaan's and keep checking that our assumptions matched.", 'problem': 'I missed the test review on 23 November and sent my update in writing; it worked, but I lost the chance to discuss two walk-through issues in person.', 'diagram': 'The counter sale activity diagram made it clear that the sale, its items and the stock reduction must be saved together or not at all, which is how I built it.', 'teamwork': 'In Sprint 1 I asked in the Monday meeting how availability should be worked out instead of guessing; the label we agreed is now used on three screens.', 'differently': "If I did the project again, I would write my own tests while building each screen, and review another member's module during every sprint, not only at the end.", 'initiative': 'Initiatives. In the peer walk-through on 20 November I tested the customer orders module as Sales Staff and reported two unclear error messages, which Ahmed then reworded.'}, 'Mohamed Shafie': {'attended': 26, 'team': 'Inventory sat in the middle of the system, so I learned that being late on one part blocks others. Publishing a small working piece first, deliveries before adjustments, let production start earlier.', 'problem': 'Sprint 2 was the busiest sprint and my estimate was too optimistic; I missed the review on 7 September and sent my update in writing.', 'diagram': "The ER diagram helped me see that an ingredient's total must always equal the sum of its batches, which became test TC-28.", 'teamwork': 'When the report totals did not match at first, I asked Firushan how sales were recorded, and we found that collected orders also had to count as sales.', 'differently': 'If I did the project again, I would split my backlog items into smaller pieces so the group could see my progress earlier in each sprint.', 'initiative': 'Initiatives. I checked every report total against the recorded sales, orders and batches in the sample data before the Sprint 5 review.'}, 'Ahmed Razan Ali Naseer': {'attended': 27, 'team': 'As Scrum Master I learned that my main job was removing blockers, not tracking tasks. The meetings went best when they were short and every owner said what was blocking them.', 'problem': 'Testing was planned as a separate sprint at the end, which put a lot of work on me in November; testing each module in its own sprint would have spread it out.', 'diagram': 'Drawing the order fulfilment activity diagram exposed a missing path, cancelling an order after its products had been set aside, before any code was written for it.', 'teamwork': 'Writing the minutes the same day meant that when a decision was questioned later, such as when orders take stock, we could point to what had been agreed.', 'differently': 'If I did the project again, I would start the browser checks from Sprint 2 and ask each owner to write the tests for their own rules.'}}
+
+MEMBERS = [
+    {
+        "name": "Shayaan Rasheed", "id": "2401381", "role": "project lead",
+        "scrum": "As project lead I kept the backlog in order of priority and made sure each sprint started from work the next module depended on.",
+        "contributions": [
+            "Ideas and background work. I proposed building SBMS as one web application with Next.js, a MySQL database and shadcn/ui components, so that the screens, the business rules and the database access live in one project. I also pushed for the rule that we build only what the case study asks for.",
+            "Solutions offered. I designed the database of 20 tables and proposed that stock is never typed in directly: it changes only when a delivery, a production batch, a sale, an order or an authorised adjustment is saved, and every change writes a stock movement.",
+            "Coding. I built the foundation every other module depends on: the database schema and migration, sign-in with hashed passwords, the role and permission table, the administration screens (users, settings and the audit log), the shared layout and form components, and the sample data that simulates 45 days of bakery activity. I also built the production module: recipes with versions, the daily production plan, the ingredient estimate, and batch recording, including the rule that a batch cannot be finalised when ingredients are short.",
+            "Initiatives. I set up the shared code base and the way a change flows from a page to a server action to a service class, so that each member could build their module the same way.",
+        ],
+    },
+    {
+        "name": "Ismail Firushan Mohamed", "id": "S2500151", "role": "developer",
+        "scrum": "As a developer I owned two modules and delivered them in Sprints 1 and 4.",
+        "contributions": [
+            "Ideas and background work. I analysed the parts of the case study about the product catalogue and counter sales, and turned them into backlog items: unique product codes, categories, active and inactive products, prices that only authorised users may change, and sales whose total always comes from the current prices.",
+            "Solutions offered. I suggested showing availability as a plain label (In stock, Low stock, Out of stock, Inactive) calculated from the finished-product stock, so that sales staff and customers see the same answer, and recording a price change in the audit log together with the old and the new price. After the walk-through I proposed laying the counter out as product tiles with photos, the way most bakery tills work, so that a sale takes a few taps.",
+            "Coding. I built the product catalogue: adding, editing, searching, filtering and deactivating products, managing categories, uploading product photos, and restricting and auditing price changes. I built the counter sales screen as a touch-screen till: tapping product tiles to add them, adjusting quantities with minus and plus buttons, calculating the total from the current prices, recording the payment method, and reducing product stock in the same transaction, so that a sale is refused if any product is short.",
+            EXTRA["Ismail Firushan Mohamed"]["initiative"],
+        ],
+    },
+    {
+        "name": "Mohamed Shafie", "id": "25000523", "role": "developer",
+        "scrum": "As a developer I owned two modules and delivered them in Sprints 2 and 5.",
+        "contributions": [
+            "Ideas and background work. I analysed the inventory part of the case study: ingredients with a unique code, unit and reorder level, suppliers, deliveries with batch numbers and expiry dates, and the requirement to warn about low stock and near-expiry batches.",
+            "Solutions offered. I suggested storing every delivery line as an ingredient batch with its own expiry date and always using the batch that expires first, which is what lets the system warn about expired stock and refuse to use it in production.",
+            "Coding. I built ingredient and supplier management: suppliers, ingredients, deliveries, batches and expiry, stock adjustments and write-offs with a reason, low-stock and expiry warnings, and the stock movement history. I also built the manager dashboard and the nine reports: daily and monthly sales, best sellers, pending orders, stock levels, near expiry, production, wastage and supplier deliveries, with filters by date, category and status.",
+            EXTRA["Mohamed Shafie"]["initiative"],
+        ],
+    },
+    {
+        "name": "Ahmed Razan Ali Naseer", "id": "2500743", "role": "Scrum Master, QA and documentation lead",
+        "scrum": "As Scrum Master I ran the sprint meetings, kept the backlog visible to everyone and followed up on anything that was blocking a member.",
+        "contributions": [
+            "Ideas and background work. I read the case study line by line and turned it into a checklist of users, requirements, business rules and assumptions, which became our backlog.",
+            "Solutions offered. I proposed the order status sequence (Received, Confirmed, In Preparation, Ready for Collection, Collected or Cancelled) as a fixed list of allowed changes, and the rule that staff tick each item as prepared before an order can be Ready for Collection.",
+            "Coding. I built customer orders and special requests: unique references, totals from current prices, the special order fields for size, flavour and design notes, the status changes, the preparation check, cancellation by a manager with a reason, and the customer area where customers place orders and follow their status.",
+            "Testing and documents. I wrote the automated tests, 31 business-rule tests and 12 browser checks, so that we could prove each requirement instead of only saying it worked. I produced the diagrams and put together the group report.",
+        ],
+    },
+]
 
 
-def write(text, style="Normal"):
-    p = doc.add_paragraph(style=style)
-    for part in re.split(r"(\[\[.*?\]\])", text):
-        if part:
-            run = p.add_run(part[1:-1] if part.startswith("[[") else part)
-            if part.startswith("[["):
-                run.font.highlight_color = WD_COLOR_INDEX.YELLOW
+def build(m):
+    x = EXTRA[m["name"]]
+    doc = Document()
+
+    def write(text, style="Normal"):
+        p = doc.add_paragraph(style=style)
+        for part in re.split(r"(\[\[.*?\]\])", text):
+            if part:
+                run = p.add_run(part[1:-1] if part.startswith("[[") else part)
+                if part.startswith("[["):
+                    run.font.highlight_color = WD_COLOR_INDEX.YELLOW
+
+    doc.add_heading("Individual Report", 0)
+    write("Systems Development Group Project (UFCF7S-30-2): Sunrise Bakery Management System")
+    write(f"Name: {m['name']}    Student ID: {m['id']}")
+
+    doc.add_heading("Attending team meetings", 1)
+    write(f"Our group of four worked on the project from June to the first week of December 2026, in a four-week analysis phase, a four-week design phase, five three-week implementation sprints, two weeks of testing and two weeks of review. We held 27 meetings, one every Monday for about an hour. From June to mid-September they were online on Microsoft Teams, and from the start of term they were in person on campus. I attended {x['attended']} of them.")
+    write("Ahmed Razan, our Scrum Master, took the minutes and shared them in our OneDrive folder the same day. Work was distributed by module: each member owned one or two areas of the system, and at the start of each sprint we went through the backlog and agreed which items each owner would finish. The items were cards on a shared Trello board with the owner's name, and each Monday every owner said what they had finished, what was next and what was blocking them.")
+    write("When there was a problem we raised it in the meeting, looked at the case study together to see what it actually asked for, and agreed one answer before anyone carried on. A good example was deciding when a customer order should take products out of stock. We settled on the moment the order becomes Ready for Collection, because that is when the products are set aside. Another was whether expired ingredients should count as available stock; we agreed they should not, so a batch can never be planned on ingredients that cannot be used.")
+
+    doc.add_heading("Contributions made to project", 1)
+    write(f"My role in the group was {m['role']}.")
+    for text in m["contributions"]:
+        write(text)
+
+    doc.add_heading("Things learnt from the project", 1)
+    write(x["team"])
+    write("Contributing towards the assignment showed me how much of a software project is not code. Requirements, diagrams, test evidence and the report took as much effort as the programming, and each one exposed mistakes in the others.")
+    write(f"Working under the Scrum framework was new to me. {m['scrum']} Short sprints with a working system at the end of each one suited this project, because the modules depend on each other and we could test each dependency as soon as it existed. {x['problem']}")
+    write("The module has benefited me in four areas:")
+    for item in [
+        "Software development methodologies. I now understand in practice why an iterative approach suits a project where requirements need interpreting, and what a plan-driven approach would have cost us if a misunderstanding had only been found at the end.",
+        f"Diagramming. I learned to use use case, activity, class and ER diagrams as working tools that the whole group can check before code is written. {x['diagram']}",
+        "Enterprise systems. SBMS is a small enterprise system: several roles share one database, and a single event such as finishing a batch updates stock, production records and reports together. I learned why transactions, constraints, access control and audit trails are essential when a business relies on the data.",
+        f"Teamwork. I learned to divide work by dependency and to ask for a decision instead of assuming one. {x['teamwork']}",
+    ]:
+        write(item, "List Bullet")
+    write(x["differently"])
+
+    out = Path(__file__).parent / f"Individual_Report_{m['name'].replace(' ', '_')}.docx"
+    doc.save(out)
+    words = sum(len(p.text.split()) for p in doc.paragraphs)
+    print("written", out.name, "words", words)
 
 
-doc.add_heading("Individual Report", 0)
-write("Systems Development Group Project (UFCF7S-30-2): Sunrise Bakery Management System")
-write("Name: [[Full name]]    Student ID: [[ID]]    Group: [[Group number]]")
-
-doc.add_heading("Attending team meetings", 1)
-write("Our group of four held [[number]] meetings during the project. [[Say how they were held: in person after class, online calls, or a mix, and roughly how long each one lasted.]] I attended [[number]] of them.")
-write("[[Name]] usually took the meeting minutes and shared them in [[where: group chat, shared document]] afterwards. Work was distributed at the start of each sprint. We went through the backlog, which was our list of requirements from the case study, and each member took the items they were going to finish before the next meeting. [[Describe how this usually worked in practice in your group.]]")
-write("When there was a problem we raised it in the meeting, looked at the case study together to see what it actually asked for, and agreed one answer before anyone carried on. A good example was deciding when a customer order should take products out of stock. We settled on the moment the order becomes Ready for Collection, because that is when the products are set aside. [[Add one more issue your group solved in a meeting and how.]]")
-
-doc.add_heading("Contributions made to project", 1)
-write("My main contribution was the design and development of the system itself. [[Adjust this section so that it states exactly what you did yourself.]]")
-write("Ideas and background work. I read the case study line by line and turned it into a checklist of users, business rules and screens, which became our backlog. I proposed building the system as a web application with Next.js, a MySQL database and shadcn/ui components, because one project could then hold the screens, the business rules and the database access. I also pushed for the rule that we build only what the case study asks for, after an earlier version of our system had grown features nobody had requested.")
-write("Solutions offered. The hardest part of the project was stock. I proposed that stock should never be typed in directly: it changes only when a delivery, a production batch, a sale, an order or an authorised adjustment is saved, and every change writes a stock movement. I also suggested storing ingredients as batches with expiry dates and always using the batch that expires first, which is what lets the system warn about expired and near-expiry stock and refuse to use expired ingredients.")
-write("Coding. I worked on the database schema of 19 tables and on the service classes that hold the business rules: products, inventory, production, orders, sales, reports and administration. This includes the rule that a batch cannot be finalised when ingredients are short, the fixed sequence of order statuses, the check that every item is prepared before an order is Ready for Collection, and role-based access for the six types of user. I built the screens for the six areas in the case study and the sample data that simulates 45 days of bakery activity.")
-write("Initiatives. I set up the Git repository and the automated tests, 28 business-rule tests and 12 browser checks, so that we could prove each requirement instead of only saying it worked. I also wrote the script that draws our ER and class diagrams from the real code, so the diagrams in the report cannot drift away from the system.")
-
-doc.add_heading("Things learnt from the project", 1)
-write("Working as a team taught me that being clear matters more than being fast. Early on I built things before the group had agreed what the case study meant, and some of that work had to be removed. Once we wrote our assumptions down and checked them together, less work was wasted. [[Add your own honest reflection on how the team worked together.]]")
-write("Contributing towards the assignment showed me how much of a software project is not code. Requirements, diagrams, test evidence and the report took as much effort as the programming, and each one exposed mistakes in the others. Writing the test for 'Ready for Collection before preparation' is what made us define exactly what 'preparation confirmed' means.")
-write("Working under the Scrum framework was new to me. Short sprints with a working system at the end of each one suited this project, because the modules depend on each other and we could test each dependency as soon as it existed. The backlog kept us focused on the case study, and reviews were the point where we noticed and removed extras. [[Mention your own role in Scrum, and anything that did not work well, such as sprint length or attendance.]]")
-write("The module has benefited me in four areas:")
-for item in [
-    "Software development methodologies. I now understand in practice why an iterative approach suits a project where requirements need interpreting, and what a plan-driven approach would have cost us if a misunderstanding had only been found at the end.",
-    "Diagramming. I learned to use use case, activity, class and ER diagrams as working tools. Drawing the order activity diagram exposed a missing path, cancelling an order after stock had been set aside, before any code was written for it.",
-    "Enterprise systems. SBMS is a small enterprise system: several roles share one database, and a single event such as finishing a batch updates stock, production records and reports together. I learned why transactions, constraints, access control and audit trails are essential when a business relies on the data.",
-    "Teamwork. I learned to divide work by dependency, to ask for a decision instead of assuming one, and to keep evidence of what each person did. [[Add a personal example.]]",
-]:
-    write(item, "List Bullet")
-write("If I did the project again, I would agree the scope and the assumptions in the first week, write the tests alongside each feature, and share the coding more evenly so that every member understands every module.")
-
-out = Path(__file__).parent / "Individual_Report_Shayaan.docx"
-doc.save(out)
-words = sum(len(p.text.split()) for p in doc.paragraphs)
-print("written", out, "words", words)
+for member in MEMBERS:
+    build(member)

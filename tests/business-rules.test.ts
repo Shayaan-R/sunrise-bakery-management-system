@@ -433,3 +433,57 @@ describe("Reports and data integrity", () => {
     }
   });
 });
+
+describe("Rules added with the touch-friendly screens", () => {
+  const jpeg = (bytes: number) => new File([new Uint8Array(bytes).fill(255)], "photo.jpg", { type: "image/jpeg" });
+  const fields = async (id: number) => {
+    const p = await prisma.product.findUniqueOrThrow({ where: { id } });
+    return { id, code: p.code, name: p.name, categoryId: p.categoryId, description: p.description, sellingPrice: Number(p.sellingPrice) };
+  };
+
+  test("TC-29 A product photo must be a JPEG, PNG or WebP of 2 MB or less; it can be replaced and removed", async () => {
+    const id = await product();
+    await expect(ProductService.saveProduct(manager, { ...(await fields(id)), image: new File(["hello"], "notes.txt", { type: "text/plain" }) })).rejects.toThrow("JPEG, PNG or WebP");
+    await expect(ProductService.saveProduct(manager, { ...(await fields(id)), image: jpeg(2 * 1024 * 1024 + 1) })).rejects.toThrow("2 MB");
+    expect(await prisma.productImage.count({ where: { productId: id } })).toBe(0);
+
+    await ProductService.saveProduct(manager, { ...(await fields(id)), image: jpeg(1000) });
+    const saved = await prisma.product.findUniqueOrThrow({ where: { id }, include: { image: true } });
+    expect(saved.image?.mimeType).toBe("image/jpeg");
+    expect(saved.image?.data.length).toBe(1000);
+    expect(saved.imageUpdatedAt).not.toBeNull();
+
+    // Saving without a new file keeps the photo; removeImage takes it away.
+    await ProductService.saveProduct(manager, { ...(await fields(id)), image: new File([], "") });
+    expect(await prisma.productImage.count({ where: { productId: id } })).toBe(1);
+    await ProductService.saveProduct(manager, { ...(await fields(id)), removeImage: "on" });
+    expect(await prisma.productImage.count({ where: { productId: id } })).toBe(0);
+    expect((await prisma.product.findUniqueOrThrow({ where: { id } })).imageUpdatedAt).toBeNull();
+  });
+
+  test("TC-30 The photo address returns the stored image, or Not Found when the product has none", async () => {
+    const { GET } = await import("@/app/product-image/[id]/route");
+    const id = await product();
+    const get = () => GET(new Request("http://localhost/product-image/" + id), { params: Promise.resolve({ id: String(id) }) });
+    expect((await get()).status).toBe(404);
+    await ProductService.saveProduct(manager, { ...(await fields(id)), image: jpeg(500) });
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("image/jpeg");
+    expect((await res.arrayBuffer()).byteLength).toBe(500);
+  });
+
+  test("TC-31 Mark all items prepared works only while the order is In Preparation, and then allows Ready for Collection", async () => {
+    const a = await product(10, 5);
+    const b = await product(12, 5);
+    const created = await OrderService.createOrder(sales, { customerName: "Test Customer", customerPhone: "7000001", collectionAt: future(2), lines: [{ productId: a, quantity: 1 }, { productId: b, quantity: 2 }] });
+    await expect(OrderService.prepareAll(sales, created.id)).rejects.toThrow("In Preparation");
+    await OrderService.changeStatus(sales, created.id, "CONFIRMED");
+    await OrderService.changeStatus(sales, created.id, "IN_PREPARATION");
+    await expect(OrderService.prepareAll(inventory, created.id)).rejects.toThrow();
+    expect(await OrderService.prepareAll(sales, created.id)).toBe(2);
+    expect(await prisma.orderItem.count({ where: { orderId: created.id, prepared: false } })).toBe(0);
+    await OrderService.changeStatus(sales, created.id, "READY_FOR_COLLECTION");
+    expect([await stockOf(a), await stockOf(b)]).toEqual([4, 3]);
+  });
+});

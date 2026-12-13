@@ -180,6 +180,13 @@ export async function setItemPrepared(fd: FormData) {
   });
 }
 
+export async function prepareAllItems(fd: FormData) {
+  return run(async (actor) => {
+    const count = await OrderService.prepareAll(actor, Number(fd.get("id")));
+    return count ? `${count} item(s) confirmed as prepared.` : "Every item was already prepared.";
+  });
+}
+
 export async function changeOrderStatus(fd: FormData) {
   return run(async (actor) => {
     await OrderService.changeStatus(actor, Number(fd.get("id")), String(fd.get("status")) as OrderStatus);

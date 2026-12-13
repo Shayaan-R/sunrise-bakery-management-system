@@ -7,6 +7,17 @@ import { AdminService } from "./AdminService";
 
 const optionalId = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().int().optional());
 
+/** Product photos: JPEG, PNG or WebP up to 2 MB. An empty file input means "keep the current photo". */
+export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const imageSchema = z.preprocess(
+  (v) => (v instanceof File && v.size > 0 ? v : undefined),
+  z.instanceof(File)
+    .refine((f) => IMAGE_TYPES.includes(f.type), "The photo must be a JPEG, PNG or WebP image.")
+    .refine((f) => f.size <= MAX_IMAGE_BYTES, "The photo must be 2 MB or smaller.")
+    .optional(),
+);
+
 const productSchema = z.object({
   id: optionalId,
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,20}$/, "Product code must be 2 to 20 letters, numbers or dashes."),
@@ -14,6 +25,8 @@ const productSchema = z.object({
   categoryId: z.coerce.number({ error: "Choose a category." }).int().positive("Choose a category."),
   description: z.string().trim().min(1, "Enter a description.").max(500),
   sellingPrice: z.coerce.number({ error: "Enter the selling price." }).positive("Selling price must be greater than zero.").max(99999, "Selling price is too large."),
+  image: imageSchema,
+  removeImage: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()),
 });
 
 const categorySchema = z.object({ id: optionalId, name: z.string().trim().min(2, "Enter the category name.").max(50) });
@@ -39,23 +52,35 @@ export class ProductService {
     else await prisma.productCategory.create({ data: { name: d.name } });
   }
 
-  /** Adds or updates a product. A price change needs its own permission and is written to the audit log. */
+  /**
+   * Adds or updates a product, and its photo when one is uploaded or removed.
+   * A price change needs its own permission and is written to the audit log.
+   */
   static async saveProduct(actor: Actor, input: unknown) {
     assertCan(actor, "products.manage");
     const d = productSchema.parse(input);
+    const image = d.image ? { mimeType: d.image.type, data: new Uint8Array(await d.image.arrayBuffer()) } : null;
     await prisma.$transaction(async (tx) => {
       const clash = await tx.product.findUnique({ where: { code: d.code } });
       if (clash && clash.id !== d.id) throw new RuleError(`Product code ${d.code} is already used by ${clash.name}. Codes must be unique.`);
       const data = { code: d.code, name: d.name, categoryId: d.categoryId, description: d.description, sellingPrice: d.sellingPrice };
-      if (!d.id) {
-        await tx.product.create({ data });
-        return;
+      let productId = d.id;
+      if (!productId) {
+        productId = (await tx.product.create({ data })).id;
+      } else {
+        const before = await tx.product.findUniqueOrThrow({ where: { id: productId } });
+        await tx.product.update({ where: { id: productId }, data });
+        if (Number(before.sellingPrice) !== d.sellingPrice) {
+          assertCan(actor, "products.changePrice");
+          await AdminService.audit(tx, actor, "PRICE_CHANGED", "Product", productId, `${before.code} ${before.name}: ${money(before.sellingPrice)} to ${money(d.sellingPrice)}`);
+        }
       }
-      const before = await tx.product.findUniqueOrThrow({ where: { id: d.id } });
-      await tx.product.update({ where: { id: d.id }, data });
-      if (Number(before.sellingPrice) !== d.sellingPrice) {
-        assertCan(actor, "products.changePrice");
-        await AdminService.audit(tx, actor, "PRICE_CHANGED", "Product", d.id, `${before.code} ${before.name}: ${money(before.sellingPrice)} to ${money(d.sellingPrice)}`);
+      if (image) {
+        await tx.productImage.upsert({ where: { productId }, create: { productId, ...image }, update: image });
+        await tx.product.update({ where: { id: productId }, data: { imageUpdatedAt: new Date() } });
+      } else if (d.removeImage) {
+        await tx.productImage.deleteMany({ where: { productId } });
+        await tx.product.update({ where: { id: productId }, data: { imageUpdatedAt: null } });
       }
     });
   }

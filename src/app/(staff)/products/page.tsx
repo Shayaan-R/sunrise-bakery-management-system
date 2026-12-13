@@ -3,15 +3,15 @@ import { requireUser, can } from "@/lib/auth";
 import { money } from "@/lib/utils";
 import { ProductService } from "@/services/ProductService";
 import { saveCategory, saveProduct, setProductActive } from "@/app/actions";
-import { ActionButton, FormField, FormSheet } from "@/components/forms";
-import { EmptyRow, FilterBar, FilterField, PAGE_SIZE, PageHeader, Pager, Section, StatusBadge, TabLinks } from "@/components/layout";
+import { Choice, ActionButton, FormField, FormSheet } from "@/components/forms";
+import { EmptyRow, FilterBar, FilterField, PAGE_SIZE, PageHeader, Pager, ProductImage, Section, StatusBadge, TabLinks } from "@/components/layout";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Category = { id: number; name: string };
-type ProductValues = { id: number; code: string; name: string; categoryId: number; description: string; sellingPrice: number };
+type ProductValues = { id: number; code: string; name: string; categoryId: number; description: string; sellingPrice: number; imageUpdatedAt: Date | null };
 
 function ProductFields({ categories, product, canChangePrice }: { categories: Category[]; product?: ProductValues; canChangePrice: boolean }) {
   return (
@@ -22,15 +22,21 @@ function ProductFields({ categories, product, canChangePrice }: { categories: Ca
       </FormField>
       <FormField name="name" label="Name"><Input id="name" name="name" defaultValue={product?.name} /></FormField>
       <FormField name="categoryId" label="Category">
-        <NativeSelect id="categoryId" name="categoryId" defaultValue={product?.categoryId ?? ""} className="w-full">
-          <NativeSelectOption value="">Choose a category</NativeSelectOption>
-          {categories.map((c) => <NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>)}
-        </NativeSelect>
+        <Choice id="categoryId" name="categoryId" defaultValue={product?.categoryId ?? ""} className="w-full" placeholder="Choose a category" options={categories.map((c) => ({ value: c.id, label: c.name }))} />
       </FormField>
       <FormField name="description" label="Description"><Textarea id="description" name="description" rows={3} defaultValue={product?.description} /></FormField>
       <FormField name="sellingPrice" label="Selling price (MVR)" hint={product ? "Price changes are recorded in the audit log." : undefined}>
         <Input id="sellingPrice" name="sellingPrice" type="number" min="0" step="0.01" defaultValue={product?.sellingPrice} readOnly={!!product && !canChangePrice} />
       </FormField>
+      <FormField name="image" label="Photo (optional)" hint="JPEG, PNG or WebP, up to 2 MB. Shown in the catalogue, at the counter and in the customer shop.">
+        <div className="flex items-center gap-3">
+          {product && <ProductImage product={{ id: product.id, name: product.name, imageUpdatedAt: product.imageUpdatedAt }} className="size-16 shrink-0" />}
+          <Input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp" />
+        </div>
+      </FormField>
+      {product?.imageUpdatedAt && (
+        <label className="flex items-center gap-2 text-sm"><Checkbox name="removeImage" />Remove the current photo</label>
+      )}
     </>
   );
 }
@@ -72,40 +78,34 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         <Section title="Products">
           <div className="flex flex-col gap-4">
             <FilterBar clearHref="/products">
-              <FilterField label="Search code or name"><Input name="q" defaultValue={sp.q} className="w-56" /></FilterField>
+              <FilterField label="Search code or name"><Input name="q" defaultValue={sp.q} className="w-64" /></FilterField>
               <FilterField label="Category">
-                <NativeSelect name="category" defaultValue={sp.category ?? ""}>
-                  <NativeSelectOption value="">All categories</NativeSelectOption>
-                  {categories.map((c) => <NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>)}
-                </NativeSelect>
+                <Choice name="category" defaultValue={sp.category ?? ""} className="w-44" emptyLabel="All categories" options={categories.map((c) => ({ value: c.id, label: c.name }))} />
               </FilterField>
               <FilterField label="Status">
-                <NativeSelect name="status" defaultValue={sp.status ?? ""}>
-                  <NativeSelectOption value="">Active and inactive</NativeSelectOption>
-                  <NativeSelectOption value="active">Active</NativeSelectOption>
-                  <NativeSelectOption value="inactive">Inactive</NativeSelectOption>
-                </NativeSelect>
+                <Choice name="status" defaultValue={sp.status ?? ""} className="w-44" emptyLabel="Active and inactive" options={[{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }]} />
               </FilterField>
             </FilterBar>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Code</TableHead><TableHead>Name</TableHead><TableHead>Category</TableHead><TableHead>Description</TableHead>
-                  <TableHead className="text-right">Selling price</TableHead><TableHead className="text-right">In stock</TableHead>
-                  <TableHead>Availability</TableHead><TableHead>Status</TableHead>{canManage && <TableHead />}
+                  <TableHead className="w-14"><span className="sr-only">Photo</span></TableHead><TableHead>Product, code and category</TableHead><TableHead>Description</TableHead>
+                  <TableHead className="text-right">Selling price</TableHead><TableHead>Availability</TableHead><TableHead>Status</TableHead>
+                  {canManage && <TableHead><span className="sr-only">Actions</span></TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {products.length === 0 && <EmptyRow columns={9} text="No products match these filters." />}
+                {products.length === 0 && <EmptyRow columns={7} text="No products match these filters." />}
                 {products.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="font-medium">{p.code}</TableCell>
-                    <TableCell>{p.name}</TableCell>
-                    <TableCell>{p.category.name}</TableCell>
-                    <TableCell className="max-w-64 whitespace-normal text-muted-foreground">{p.description}</TableCell>
+                    <TableCell><ProductImage product={{ id: p.id, name: p.name, imageUpdatedAt: p.imageUpdatedAt }} className="size-10" /></TableCell>
+                    <TableCell className="min-w-44 whitespace-normal">
+                      <p className="font-medium">{p.name}</p>
+                      <p className="text-xs text-muted-foreground">{p.code}, {p.category.name}</p>
+                    </TableCell>
+                    <TableCell className="max-w-44 truncate text-muted-foreground" title={p.description}>{p.description}</TableCell>
                     <TableCell className="text-right">{money(p.sellingPrice)}</TableCell>
-                    <TableCell className="text-right">{p.stockQty}</TableCell>
-                    <TableCell><StatusBadge status={ProductService.availability(p)} /></TableCell>
+                    <TableCell><span className="flex items-center gap-2"><StatusBadge status={ProductService.availability(p)} /><span className="text-muted-foreground">{p.stockQty}</span></span></TableCell>
                     <TableCell><StatusBadge status={p.isActive ? "ACTIVE" : "Inactive"} /></TableCell>
                     {canManage && (
                       <TableCell>

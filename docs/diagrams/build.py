@@ -140,7 +140,7 @@ subgraph cluster_server {{ label="Application server: Next.js (TypeScript)"; sty
   services [label="Service classes: business rules, validation (zod),\\npermissions and transactions\\nAdmin, Product, Inventory, Production, Order, Sales, Report"];
   lib [label="lib: auth.ts (sessions, role matrix),\\ndb.ts (Prisma client), utils.ts"];
   prisma [label="Prisma ORM\\nschema.prisma, migrations"]; }}
-db [shape=cylinder, label="MySQL database\\n19 tables with keys,\\nunique constraints, indexes"];
+db [shape=cylinder, label="MySQL database\\n20 tables with keys,\\nunique constraints, indexes"];
 staff -> mw; shop -> mw; mw -> pages [label="HTTPS request"]; pages -> forms [label="renders"]; forms -> actions [label="form data"];
 actions -> services [label="signed-in user + input"]; pages -> services [label="reports, alerts"]; services -> lib; services -> prisma [label="queries in\\ntransactions"]; pages -> prisma [label="read-only lists"]; prisma -> db [label="SQL"];
 }}""")

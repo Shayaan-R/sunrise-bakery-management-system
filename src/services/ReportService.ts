@@ -2,6 +2,7 @@ import type { BatchStatus, OrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { addDays, dayRange, isoDate, localDay, parseDate, today } from "@/lib/utils";
 import { InventoryService } from "./InventoryService";
+import { ProductionService } from "./ProductionService";
 
 export type ReportFilter = { from: string; to: string; categoryId?: number; status?: string };
 
@@ -122,13 +123,46 @@ export class ReportService {
   static async dashboard() {
     const day = isoDate(today());
     const week = { from: isoDate(addDays(today(), -6)), to: day };
-    const [todaySales, bestSellers, pending, alerts, batchesToday] = await Promise.all([
-      ReportService.sales({ from: day, to: day }, "day"),
+    const lastWeekDay = isoDate(addDays(today(), -7));
+    const [daily, sameDayLastWeek, best, alerts, batchesToday, collections, toConfirm, wasteBatches] = await Promise.all([
+      ReportService.sales(week, "day"),
+      ReportService.sales({ from: lastWeekDay, to: lastWeekDay }, "day"),
       ReportService.bestSellers(week),
-      ReportService.pendingOrders({ from: day, to: day }),
       InventoryService.alerts(),
       prisma.productionBatch.findMany({ where: { productionDate: today(), status: { not: "CANCELLED" } }, include: { product: true, staff: true }, orderBy: { id: "asc" } }),
+      prisma.customerOrder.findMany({
+        where: { collectionAt: dayRange(day, day), status: { not: "CANCELLED" } },
+        include: { customer: true, items: true },
+        orderBy: { collectionAt: "asc" },
+      }),
+      prisma.customerOrder.count({ where: { status: "RECEIVED" } }),
+      prisma.productionBatch.findMany({ where: { status: "COMPLETED", productionDate: { gte: parseDate(week.from), lte: parseDate(week.to) } }, select: { plannedQty: true, wasteQty: true } }),
     ]);
-    return { salesToday: todaySales[0]?.total ?? 0, unitsToday: todaySales[0]?.units ?? 0, bestSellers: bestSellers.slice(0, 5), pending, alerts, batchesToday };
+    // Planned batches for today that could not start now because an ingredient is short.
+    const shortIds: number[] = [];
+    for (const b of batchesToday.filter((b) => b.status === "PLANNED")) {
+      if ((await ProductionService.estimate(prisma, b.recipeId, b.plannedQty)).some((r) => r.shortfall > 0)) shortIds.push(b.id);
+    }
+    // One entry per day of the last 7, including days with no sales.
+    const byDay = new Map(daily.map((d) => [d.period, d]));
+    const last7 = Array.from({ length: 7 }, (_, i) => {
+      const date = isoDate(addDays(today(), i - 6));
+      return { date, total: byDay.get(date)?.total ?? 0, units: byDay.get(date)?.units ?? 0 };
+    });
+    const top = best.slice(0, 5);
+    const photos = await prisma.product.findMany({ where: { code: { in: top.map((p) => p.code) } }, select: { id: true, code: true, imageUpdatedAt: true } });
+    return {
+      salesToday: last7[6].total,
+      unitsToday: last7[6].units,
+      salesSameDayLastWeek: sameDayLastWeek[0]?.total ?? 0,
+      last7,
+      bestSellers: top.map((p) => ({ ...p, product: photos.find((x) => x.code === p.code) })),
+      alerts,
+      batchesToday,
+      shortIds,
+      collections,
+      toConfirm,
+      wasteWeek: { waste: wasteBatches.reduce((n, b) => n + b.wasteQty, 0), planned: wasteBatches.reduce((n, b) => n + b.plannedQty, 0) },
+    };
   }
 }

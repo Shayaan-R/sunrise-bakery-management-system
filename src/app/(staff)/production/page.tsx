@@ -2,15 +2,14 @@ import Link from "next/link";
 import type { BatchStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireUser, can } from "@/lib/auth";
-import { STATUS_LABELS, fmtDate, isoDate, parseDate, qty, today } from "@/lib/utils";
+import { STATUS_LABELS, addDays, fmtDate, isoDate, parseDate, qty, today } from "@/lib/utils";
 import { ProductionService } from "@/services/ProductionService";
-import { planBatch, saveRecipe } from "@/app/actions";
-import { FormField, FormSheet, LineItems } from "@/components/forms";
+import { planBatch, saveRecipe, startBatch } from "@/app/actions";
+import { Choice, ActionButton, FormField, FormSheet, LineItems } from "@/components/forms";
 import { EmptyRow, FilterBar, FilterField, PAGE_SIZE, PageHeader, Pager, Section, StatusBadge, TabLinks } from "@/components/layout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const TABS = [{ value: "plan", label: "Daily Plan" }, { value: "batches", label: "All Batches" }, { value: "recipes", label: "Recipes" }];
@@ -24,35 +23,54 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
     <>
       <PageHeader title="Production" description="Daily production plans, batch recording and the recipes used to estimate ingredient needs." />
       <TabLinks base="/production" current={tab} tabs={TABS} />
-      {tab === "plan" && <Plan sp={sp} canPlan={can(user.role, "production.plan")} />}
+      {tab === "plan" && <Plan sp={sp} canPlan={can(user.role, "production.plan")} canRecord={can(user.role, "production.record")} />}
       {tab === "batches" && <Batches sp={sp} />}
       {tab === "recipes" && <Recipes canManage={can(user.role, "recipes.manage")} />}
     </>
   );
 }
 
-function BatchTable({ batches, empty }: { batches: { id: number; reference: string; productionDate: Date; plannedQty: number; actualQty: number | null; wasteQty: number; status: string; product: { name: string }; staff: { fullName: string } }[]; empty: string }) {
+type BatchRow = { id: number; reference: string; productionDate: Date; plannedQty: number; actualQty: number | null; wasteQty: number; status: string; product: { name: string }; staff: { fullName: string } };
+
+/**
+ * Batches with the next step on each row. With canRecord, a planned batch can be started from here,
+ * unless it is in shortIds (not enough usable ingredients), and a batch in progress links to its output form.
+ */
+function BatchTable({ batches, empty, canRecord = false, shortIds = new Set() }: { batches: BatchRow[]; empty: string; canRecord?: boolean; shortIds?: Set<number> }) {
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Batch</TableHead><TableHead>Production date</TableHead><TableHead>Product</TableHead><TableHead className="text-right">Planned</TableHead>
-          <TableHead className="text-right">Actual</TableHead><TableHead className="text-right">Waste</TableHead><TableHead>Responsible staff</TableHead><TableHead>Status</TableHead><TableHead />
+          <TableHead>Batch and production date</TableHead><TableHead>Product and responsible staff</TableHead><TableHead className="text-right">Planned</TableHead>
+          <TableHead className="text-right">Actual (waste)</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Actions</span></TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {batches.length === 0 && <EmptyRow columns={9} text={empty} />}
+        {batches.length === 0 && <EmptyRow columns={6} text={empty} />}
         {batches.map((b) => (
           <TableRow key={b.id}>
-            <TableCell className="font-medium">{b.reference}</TableCell>
-            <TableCell>{fmtDate(b.productionDate)}</TableCell>
-            <TableCell>{b.product.name}</TableCell>
+            <TableCell>
+              <Link href={`/production/${b.id}`} className="font-medium underline-offset-4 hover:underline">{b.reference}</Link>
+              <p className="text-xs text-muted-foreground">{fmtDate(b.productionDate)}</p>
+            </TableCell>
+            <TableCell className="min-w-40 whitespace-normal">{b.product.name}<p className="text-xs text-muted-foreground">{b.staff.fullName}</p></TableCell>
             <TableCell className="text-right">{b.plannedQty}</TableCell>
-            <TableCell className="text-right">{b.actualQty ?? "-"}</TableCell>
-            <TableCell className="text-right">{b.status === "COMPLETED" ? b.wasteQty : "-"}</TableCell>
-            <TableCell>{b.staff.fullName}</TableCell>
-            <TableCell><StatusBadge status={b.status} /></TableCell>
-            <TableCell className="text-right"><Button variant="outline" size="sm" asChild><Link href={`/production/${b.id}`}>Open</Link></Button></TableCell>
+            <TableCell className="text-right">{b.actualQty ?? "-"}{b.status === "COMPLETED" && <span className="text-muted-foreground"> ({b.wasteQty})</span>}</TableCell>
+            <TableCell>
+              <span className="flex flex-wrap items-center gap-1.5">
+                <StatusBadge status={b.status} />
+                {shortIds.has(b.id) && <StatusBadge status="Insufficient" />}
+              </span>
+            </TableCell>
+            <TableCell>
+              <div className="flex justify-end gap-2">
+                {canRecord && b.status === "PLANNED" && (
+                  <ActionButton action={startBatch} values={{ id: b.id }} label="Start" disabled={shortIds.has(b.id)} title={shortIds.has(b.id) ? "Not enough ingredients to start this batch" : undefined} />
+                )}
+                {canRecord && b.status === "IN_PROGRESS" && <Button variant="outline" size="sm" asChild><Link href={`/production/${b.id}`}>Record output</Link></Button>}
+                <Button variant="ghost" size="sm" asChild><Link href={`/production/${b.id}`}>Open</Link></Button>
+              </div>
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -60,7 +78,7 @@ function BatchTable({ batches, empty }: { batches: { id: number; reference: stri
   );
 }
 
-async function Plan({ sp, canPlan }: { sp: Params; canPlan: boolean }) {
+async function Plan({ sp, canPlan, canRecord }: { sp: Params; canPlan: boolean; canRecord: boolean }) {
   const date = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? parseDate(sp.date) : today();
   const [batches, requirements, products, staff] = await Promise.all([
     prisma.productionBatch.findMany({ where: { productionDate: date }, include: { product: true, staff: true }, orderBy: { id: "asc" } }),
@@ -69,6 +87,12 @@ async function Plan({ sp, canPlan }: { sp: Params; canPlan: boolean }) {
     prisma.user.findMany({ where: { isActive: true, role: { in: ["PRODUCTION", "MANAGER"] } }, orderBy: { fullName: "asc" } }),
   ]);
   const short = requirements.filter((r) => r.shortfall > 0);
+  // Batches that could not start now because a usable ingredient is short.
+  const shortIds = new Set<number>();
+  for (const b of batches.filter((b) => b.status === "PLANNED")) {
+    if ((await ProductionService.estimate(prisma, b.recipeId, b.plannedQty)).some((r) => r.shortfall > 0)) shortIds.add(b.id);
+  }
+  const dayLink = (d: Date) => `/production?tab=plan&date=${isoDate(d)}`;
   return (
     <>
       <Section
@@ -78,26 +102,25 @@ async function Plan({ sp, canPlan }: { sp: Params; canPlan: boolean }) {
           <FormSheet trigger="Add to plan" title="Add a batch to the plan" description="Only active products with a recipe can be planned." action={planBatch} submitLabel="Add to plan">
             <FormField name="productionDate" label="Production date"><Input id="productionDate" name="productionDate" type="date" min={isoDate(today())} defaultValue={isoDate(date < today() ? today() : date)} className="w-fit" /></FormField>
             <FormField name="productId" label="Product">
-              <NativeSelect id="productId" name="productId" defaultValue="" className="w-full">
-                <NativeSelectOption value="">Choose a product</NativeSelectOption>
-                {products.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.code} {p.name}</NativeSelectOption>)}
-              </NativeSelect>
+              <Choice id="productId" name="productId" defaultValue="" className="w-full" placeholder="Choose a product" options={[...products.map((p) => ({ value: p.id, label: `${p.code} ${p.name}` }))]} />
             </FormField>
             <FormField name="plannedQty" label="Target quantity (units)"><Input id="plannedQty" name="plannedQty" type="number" min="1" step="1" /></FormField>
             <FormField name="staffId" label="Responsible staff member">
-              <NativeSelect id="staffId" name="staffId" defaultValue="" className="w-full">
-                <NativeSelectOption value="">Choose a staff member</NativeSelectOption>
-                {staff.map((u) => <NativeSelectOption key={u.id} value={u.id}>{u.fullName}</NativeSelectOption>)}
-              </NativeSelect>
+              <Choice id="staffId" name="staffId" defaultValue="" className="w-full" placeholder="Choose a staff member" options={staff.map((u) => ({ value: u.id, label: u.fullName }))} />
             </FormField>
           </FormSheet>
         )}
       >
         <div className="flex flex-col gap-4">
-          <FilterBar clearHref="/production" hidden={{ tab: "plan" }}>
-            <FilterField label="Production date"><Input type="date" name="date" defaultValue={isoDate(date)} /></FilterField>
-          </FilterBar>
-          <BatchTable batches={batches} empty="Nothing is planned for this date." />
+          <div className="flex flex-wrap items-end gap-2">
+            <Button variant="outline" size="lg" asChild><Link href={dayLink(addDays(date, -1))}>Previous day</Link></Button>
+            <Button variant="outline" size="lg" asChild><Link href={dayLink(today())}>Today</Link></Button>
+            <Button variant="outline" size="lg" asChild><Link href={dayLink(addDays(date, 1))}>Next day</Link></Button>
+            <FilterBar clearHref="/production" hidden={{ tab: "plan" }}>
+              <FilterField label="Production date"><Input type="date" name="date" defaultValue={isoDate(date)} className="w-40" /></FilterField>
+            </FilterBar>
+          </div>
+          <BatchTable batches={batches} empty="Nothing is planned for this date." canRecord={canRecord} shortIds={shortIds} />
         </div>
       </Section>
 
@@ -148,15 +171,12 @@ async function Batches({ sp }: { sp: Params }) {
     <Section title="Production batches">
       <div className="flex flex-col gap-4">
         <FilterBar clearHref="/production?tab=batches" hidden={{ tab: "batches" }}>
-          <FilterField label="Search batch or product"><Input name="q" defaultValue={sp.q} className="w-56" /></FilterField>
+          <FilterField label="Search batch or product"><Input name="q" defaultValue={sp.q} className="w-64" /></FilterField>
           <FilterField label="Status">
-            <NativeSelect name="status" defaultValue={sp.status ?? ""}>
-              <NativeSelectOption value="">All statuses</NativeSelectOption>
-              {statuses.map((s) => <NativeSelectOption key={s} value={s}>{STATUS_LABELS[s]}</NativeSelectOption>)}
-            </NativeSelect>
+            <Choice name="status" defaultValue={sp.status ?? ""} className="w-44" emptyLabel="All statuses" options={statuses.map((s) => ({ value: s, label: STATUS_LABELS[s] }))} />
           </FilterField>
-          <FilterField label="From"><Input type="date" name="from" defaultValue={sp.from} /></FilterField>
-          <FilterField label="To"><Input type="date" name="to" defaultValue={sp.to} /></FilterField>
+          <FilterField label="From"><Input type="date" name="from" defaultValue={sp.from} className="w-40" /></FilterField>
+          <FilterField label="To"><Input type="date" name="to" defaultValue={sp.to} className="w-40" /></FilterField>
         </FilterBar>
         <BatchTable batches={batches} empty="No batches match these filters." />
         <Pager base="/production" params={sp} page={page} total={total} />
@@ -175,10 +195,7 @@ async function Recipes({ canManage }: { canManage: boolean }) {
   const fields = (r?: (typeof recipes)[number]) => (
     <>
       <FormField name="productId" label="Product">
-        <NativeSelect id="productId" name="productId" defaultValue={r?.productId ?? ""} className="w-full">
-          <NativeSelectOption value="">Choose a product</NativeSelectOption>
-          {products.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.code} {p.name}</NativeSelectOption>)}
-        </NativeSelect>
+        <Choice id="productId" name="productId" defaultValue={r?.productId ?? ""} className="w-full" placeholder="Choose a product" options={[...products.map((p) => ({ value: p.id, label: `${p.code} ${p.name}` }))]} />
       </FormField>
       <FormField name="name" label="Recipe name"><Input id="name" name="name" defaultValue={r?.name} /></FormField>
       <FormField name="standardYield" label="Standard yield (units)" hint="The number of units this recipe makes."><Input id="standardYield" name="standardYield" type="number" min="1" step="1" defaultValue={r?.standardYield} /></FormField>
@@ -209,8 +226,8 @@ async function Recipes({ canManage }: { canManage: boolean }) {
           {recipes.length === 0 && <EmptyRow columns={6} text="No recipes have been added yet." />}
           {recipes.map((r) => (
             <TableRow key={r.id}>
-              <TableCell className="font-medium">{r.product.name}</TableCell>
-              <TableCell>{r.name}</TableCell>
+              <TableCell className="font-medium whitespace-normal">{r.product.name}</TableCell>
+              <TableCell className="whitespace-normal">{r.name}</TableCell>
               <TableCell className="text-right">{r.standardYield} units</TableCell>
               <TableCell className="whitespace-normal">{r.ingredients.map((i) => `${i.ingredient.name} ${qty(i.quantity)} ${i.ingredient.unit}`).join(", ")}</TableCell>
               <TableCell className="text-right">{r.product._count.recipes}</TableCell>

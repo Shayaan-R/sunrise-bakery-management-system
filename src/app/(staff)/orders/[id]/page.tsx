@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { requireUser, can } from "@/lib/auth";
 import { STATUS_LABELS, fmtDateTime, money } from "@/lib/utils";
 import { TRANSITIONS } from "@/services/OrderService";
-import { cancelOrder, changeOrderStatus, setItemPrepared } from "@/app/actions";
+import { cancelOrder, changeOrderStatus, prepareAllItems, setItemPrepared } from "@/app/actions";
 import { ActionButton, FormField, FormSheet } from "@/components/forms";
 import { PageHeader, Section, StatusBadge } from "@/components/layout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -43,7 +43,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       {preparing && waiting > 0 && (
         <Alert>
           <AlertTitle>{waiting} item(s) not yet confirmed as prepared</AlertTitle>
-          <AlertDescription>The order cannot be marked Ready for Collection until every item has been confirmed as prepared.</AlertDescription>
+          <AlertDescription>
+            The order cannot be marked Ready for Collection until every item has been confirmed as prepared.
+            {canPrepare && <div className="mt-2"><ActionButton action={prepareAllItems} values={{ id: order.id }} label="Mark all items prepared" size="default" /></div>}
+          </AlertDescription>
         </Alert>
       )}
       {order.status === "CANCELLED" && (
@@ -55,16 +58,16 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
       <Section title="Order details">
         <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-          <div><dt className="text-muted-foreground">Status</dt><dd><StatusBadge status={order.status} /></dd></div>
-          <div><dt className="text-muted-foreground">Order date</dt><dd>{fmtDateTime(order.orderDate)}</dd></div>
-          <div><dt className="text-muted-foreground">Required collection</dt><dd>{fmtDateTime(order.collectionAt)}</dd></div>
-          <div><dt className="text-muted-foreground">Entered by</dt><dd>{order.createdBy.fullName}</dd></div>
-          <div><dt className="text-muted-foreground">Order type</dt><dd>{order.isSpecial ? "Special order" : "Standard order"}</dd></div>
-          {order.isSpecial && <div><dt className="text-muted-foreground">Size</dt><dd>{order.cakeSize}</dd></div>}
-          {order.isSpecial && <div><dt className="text-muted-foreground">Flavour</dt><dd>{order.flavour}</dd></div>}
-          {order.isSpecial && <div className="sm:col-span-2"><dt className="text-muted-foreground">Design notes</dt><dd>{order.designNotes}</dd></div>}
-          {order.instructions && <div className="sm:col-span-2"><dt className="text-muted-foreground">Customer instructions</dt><dd>{order.instructions}</dd></div>}
-          {order.collectionDetails && <div className="sm:col-span-2"><dt className="text-muted-foreground">Agreed collection details</dt><dd>{order.collectionDetails}</dd></div>}
+          <div><dt className="text-xs font-medium text-muted-foreground">Status</dt><dd className="mt-1"><StatusBadge status={order.status} /></dd></div>
+          <div><dt className="text-xs font-medium text-muted-foreground">Order date</dt><dd className="mt-1">{fmtDateTime(order.orderDate)}</dd></div>
+          <div><dt className="text-xs font-medium text-muted-foreground">Required collection</dt><dd className="mt-1">{fmtDateTime(order.collectionAt)}</dd></div>
+          <div><dt className="text-xs font-medium text-muted-foreground">Entered by</dt><dd className="mt-1">{order.createdBy.fullName}</dd></div>
+          <div><dt className="text-xs font-medium text-muted-foreground">Order type</dt><dd className="mt-1">{order.isSpecial ? "Special order" : "Standard order"}</dd></div>
+          {order.isSpecial && <div><dt className="text-xs font-medium text-muted-foreground">Size</dt><dd className="mt-1">{order.cakeSize}</dd></div>}
+          {order.isSpecial && <div><dt className="text-xs font-medium text-muted-foreground">Flavour</dt><dd className="mt-1">{order.flavour}</dd></div>}
+          {order.isSpecial && <div className="sm:col-span-2"><dt className="text-xs font-medium text-muted-foreground">Design notes</dt><dd className="mt-1">{order.designNotes}</dd></div>}
+          {order.instructions && <div className="sm:col-span-2"><dt className="text-xs font-medium text-muted-foreground">Customer instructions</dt><dd className="mt-1">{order.instructions}</dd></div>}
+          {order.collectionDetails && <div className="sm:col-span-2"><dt className="text-xs font-medium text-muted-foreground">Agreed collection details</dt><dd className="mt-1">{order.collectionDetails}</dd></div>}
         </dl>
       </Section>
 

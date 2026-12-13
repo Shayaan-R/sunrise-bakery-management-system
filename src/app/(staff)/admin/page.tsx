@@ -3,10 +3,9 @@ import { requireUser } from "@/lib/auth";
 import { ROLE_LABELS, dayRange, fmtDate, fmtDateTime } from "@/lib/utils";
 import { AdminService } from "@/services/AdminService";
 import { saveSettings, saveUser } from "@/app/actions";
-import { ActionForm, FormField, FormSheet } from "@/components/forms";
+import { Choice, ActionForm, FormField, FormSheet } from "@/components/forms";
 import { EmptyRow, FilterBar, FilterField, PAGE_SIZE, PageHeader, Pager, Section, StatusBadge, TabLinks } from "@/components/layout";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const TABS = [{ value: "users", label: "User Accounts" }, { value: "settings", label: "System Settings" }, { value: "audit", label: "Audit Log" }];
@@ -40,19 +39,13 @@ async function Users() {
       <FormField name="fullName" label="Full name"><Input id="fullName" name="fullName" defaultValue={u?.fullName} /></FormField>
       <FormField name="username" label="Username"><Input id="username" name="username" defaultValue={u?.username} autoComplete="off" /></FormField>
       <FormField name="role" label="Role">
-        <NativeSelect id="role" name="role" defaultValue={u?.role ?? ""} className="w-full">
-          <NativeSelectOption value="">Choose a role</NativeSelectOption>
-          {STAFF_ROLES.map((r) => <NativeSelectOption key={r} value={r}>{ROLE_LABELS[r]}</NativeSelectOption>)}
-        </NativeSelect>
+        <Choice id="role" name="role" defaultValue={u?.role ?? ""} className="w-full" placeholder="Choose a role" options={STAFF_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))} />
       </FormField>
       <FormField name="password" label={u ? "New password (leave blank to keep the current one)" : "Password"} hint="At least 8 characters. Stored as a hash, never as plain text.">
         <Input id="password" name="password" type="password" autoComplete="new-password" />
       </FormField>
       <FormField name="isActive" label="Account status">
-        <NativeSelect id="isActive" name="isActive" defaultValue={u && !u.isActive ? "false" : "true"} className="w-full">
-          <NativeSelectOption value="true">Active</NativeSelectOption>
-          <NativeSelectOption value="false">Deactivated (cannot sign in)</NativeSelectOption>
-        </NativeSelect>
+        <Choice id="isActive" name="isActive" defaultValue={u && !u.isActive ? "false" : "true"} className="w-full" options={[{ value: "true", label: "Active" }, { value: "false", label: "Deactivated (cannot sign in)" }]} />
       </FormField>
     </>
   );
@@ -86,10 +79,7 @@ async function Settings() {
       <div className="max-w-md">
         <ActionForm action={saveSettings} submitLabel="Save settings">
           <FormField name="customerAccess" label="Customer access" hint="When on, customers can register, browse products, place orders and check their order status.">
-            <NativeSelect id="customerAccess" name="customerAccess" defaultValue={String(settings.customerAccess)} className="w-full">
-              <NativeSelectOption value="true">On</NativeSelectOption>
-              <NativeSelectOption value="false">Off</NativeSelectOption>
-            </NativeSelect>
+            <Choice id="customerAccess" name="customerAccess" defaultValue={String(settings.customerAccess)} className="w-full" options={[{ value: "true", label: "On" }, { value: "false", label: "Off" }]} />
           </FormField>
           <FormField name="nearExpiryDays" label="Near-expiry warning period (days)" hint="Ingredient batches that expire within this many days are flagged as near expiry.">
             <Input id="nearExpiryDays" name="nearExpiryDays" type="number" min="1" max="60" step="1" defaultValue={settings.nearExpiryDays} />
@@ -115,13 +105,10 @@ async function Audit({ sp }: { sp: Params }) {
       <div className="flex flex-col gap-4">
         <FilterBar clearHref="/admin?tab=audit" hidden={{ tab: "audit" }}>
           <FilterField label="Action">
-            <NativeSelect name="action" defaultValue={sp.action ?? ""}>
-              <NativeSelectOption value="">All actions</NativeSelectOption>
-              {Object.entries(AUDIT_ACTIONS).map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
-            </NativeSelect>
+            <Choice name="action" defaultValue={sp.action ?? ""} className="w-44" emptyLabel="All actions" options={Object.entries(AUDIT_ACTIONS).map(([value, label]) => ({ value, label }))} />
           </FilterField>
-          <FilterField label="From"><Input type="date" name="from" defaultValue={sp.from} /></FilterField>
-          <FilterField label="To"><Input type="date" name="to" defaultValue={sp.to} /></FilterField>
+          <FilterField label="From"><Input type="date" name="from" defaultValue={sp.from} className="w-40" /></FilterField>
+          <FilterField label="To"><Input type="date" name="to" defaultValue={sp.to} className="w-40" /></FilterField>
         </FilterBar>
         <Table>
           <TableHeader><TableRow><TableHead>Date and time</TableHead><TableHead>User</TableHead><TableHead>Action</TableHead><TableHead>Details</TableHead></TableRow></TableHeader>

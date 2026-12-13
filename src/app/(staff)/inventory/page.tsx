@@ -1,14 +1,14 @@
+import Link from "next/link";
+import { AlertTriangle, CircleAlert } from "lucide-react";
 import type { MovementType } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireUser, can } from "@/lib/auth";
 import { STATUS_LABELS, dayRange, fmtDate, fmtDateTime, isoDate, qty, today } from "@/lib/utils";
 import { InventoryService } from "@/services/InventoryService";
 import { adjustStock, receiveDelivery, saveIngredient, saveSupplier } from "@/app/actions";
-import { ActionButton, FormField, FormSheet, LineItems } from "@/components/forms";
+import { Choice, ActionButton, FormField, FormSheet, LineItems } from "@/components/forms";
 import { EmptyRow, FilterBar, FilterField, PAGE_SIZE, PageHeader, Pager, Section, StatusBadge, TabLinks } from "@/components/layout";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const TABS = [
@@ -30,34 +30,40 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const alerts = await InventoryService.alerts();
   const suppliers = await prisma.supplier.findMany({ orderBy: { name: "asc" } });
   const activeSuppliers = suppliers.filter((s) => s.isActive);
+  const canReceive = can(user.role, "deliveries.receive");
+  const ingredients = canReceive ? await prisma.ingredient.findMany({ orderBy: { name: "asc" } }) : [];
+  // One short card per kind of warning, each linking to the list that shows the details.
+  const warnings = [
+    alerts.expired.length > 0 && { title: `${alerts.expired.length} expired batch(es) still hold stock`, danger: true, href: "/inventory?tab=batches&status=EXPIRED", items: alerts.expired.map((b) => `${b.ingredient.name} (${fmtDate(b.expiryDate)})`), note: "Not used for production. Write it off on Batches and Expiry." },
+    alerts.lowStock.length > 0 && { title: `${alerts.lowStock.length} ingredient(s) at or below reorder level`, danger: false, href: "/inventory?tab=ingredients&status=LOW", items: alerts.lowStock.map((i) => `${i.name} (${qty(i.currentQty)} ${i.unit})`), note: "Reorder from the usual supplier." },
+    alerts.nearExpiry.length > 0 && { title: `${alerts.nearExpiry.length} batch(es) expire within ${alerts.nearExpiryDays} day(s)`, danger: false, href: "/inventory?tab=batches&status=NEAR", items: alerts.nearExpiry.map((b) => `${b.ingredient.name} (${fmtDate(b.expiryDate)})`), note: "Used first in production." },
+  ].filter((w) => !!w);
 
   return (
     <>
-      <PageHeader title="Ingredients and Suppliers" description="Ingredient stock, suppliers, deliveries, batch expiry dates and the history of every stock movement." />
+      <PageHeader title="Ingredients and Suppliers" description="Ingredient stock, suppliers, deliveries, batch expiry dates and the history of every stock movement.">
+        {canReceive && <DeliverySheet suppliers={activeSuppliers} ingredients={ingredients} />}
+      </PageHeader>
 
-      {alerts.lowStock.length > 0 && (
-        <Alert>
-          <AlertTitle>Low stock: {alerts.lowStock.length} ingredient(s) at or below reorder level</AlertTitle>
-          <AlertDescription>{alerts.lowStock.map((i) => `${i.name} (${qty(i.currentQty)} ${i.unit}, reorder at ${qty(i.reorderLevel)})`).join("; ")}</AlertDescription>
-        </Alert>
-      )}
-      {alerts.expired.length > 0 && (
-        <Alert variant="destructive">
-          <AlertTitle>Expired: {alerts.expired.length} batch(es) still hold stock</AlertTitle>
-          <AlertDescription>{alerts.expired.map((b) => `${b.ingredient.name} batch ${b.batchNumber} (expired ${fmtDate(b.expiryDate)})`).join("; ")}. Expired stock is not used for production. Write it off on the Batches and Expiry tab.</AlertDescription>
-        </Alert>
-      )}
-      {alerts.nearExpiry.length > 0 && (
-        <Alert>
-          <AlertTitle>Near expiry: {alerts.nearExpiry.length} batch(es) expire within {alerts.nearExpiryDays} day(s)</AlertTitle>
-          <AlertDescription>{alerts.nearExpiry.map((b) => `${b.ingredient.name} batch ${b.batchNumber} (${fmtDate(b.expiryDate)})`).join("; ")}</AlertDescription>
-        </Alert>
+      {warnings.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {warnings.map((w) => (
+            <Link key={w.title} href={w.href} className="flex gap-3 rounded-xl bg-card p-4 text-sm shadow-xs ring-1 ring-foreground/10 transition-shadow hover:ring-primary/40 focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none">
+              {w.danger ? <CircleAlert className="size-5 shrink-0 text-destructive" aria-hidden /> : <AlertTriangle className="size-5 shrink-0 text-warning-foreground" aria-hidden />}
+              <span className="flex min-w-0 flex-col gap-1">
+                <span className="font-medium"><span className="sr-only">{w.danger ? "Urgent: " : "Warning: "}</span>{w.title}</span>
+                <span className="text-muted-foreground">{w.items.slice(0, 3).join(", ")}{w.items.length > 3 ? ` and ${w.items.length - 3} more` : ""}</span>
+                <span className="text-xs text-muted-foreground">{w.note}</span>
+              </span>
+            </Link>
+          ))}
+        </div>
       )}
 
       <TabLinks base="/inventory" current={tab} tabs={TABS} />
       {tab === "ingredients" && <Ingredients sp={sp} suppliers={activeSuppliers} canManage={can(user.role, "ingredients.manage")} canAdjust={can(user.role, "stock.adjust")} />}
       {tab === "suppliers" && <Suppliers canManage={can(user.role, "suppliers.manage")} />}
-      {tab === "deliveries" && <Deliveries sp={sp} suppliers={activeSuppliers} canReceive={can(user.role, "deliveries.receive")} />}
+      {tab === "deliveries" && <Deliveries sp={sp} suppliers={suppliers} />}
       {tab === "batches" && <Batches sp={sp} nearExpiryDays={alerts.nearExpiryDays} canAdjust={can(user.role, "stock.adjust")} />}
       {tab === "movements" && <Movements sp={sp} />}
     </>
@@ -71,19 +77,13 @@ function IngredientFields({ suppliers, ingredient }: { suppliers: SupplierOption
       <FormField name="code" label="Ingredient code" hint="Must be unique, for example ING-001."><Input id="code" name="code" defaultValue={ingredient?.code} /></FormField>
       <FormField name="name" label="Name"><Input id="name" name="name" defaultValue={ingredient?.name} /></FormField>
       <FormField name="unit" label="Unit of measurement">
-        <NativeSelect id="unit" name="unit" defaultValue={ingredient?.unit ?? ""} className="w-full">
-          <NativeSelectOption value="">Choose a unit</NativeSelectOption>
-          {UNITS.map((u) => <NativeSelectOption key={u} value={u}>{u}</NativeSelectOption>)}
-        </NativeSelect>
+        <Choice id="unit" name="unit" defaultValue={ingredient?.unit ?? ""} className="w-full" placeholder="Choose a unit" options={UNITS.map((u) => ({ value: u, label: u }))} />
       </FormField>
       <FormField name="reorderLevel" label="Reorder level" hint="A warning is shown when stock is at or below this quantity.">
         <Input id="reorderLevel" name="reorderLevel" type="number" min="0" step="0.001" defaultValue={ingredient?.reorderLevel} />
       </FormField>
       <FormField name="supplierId" label="Usual supplier (optional)">
-        <NativeSelect id="supplierId" name="supplierId" defaultValue={ingredient?.supplierId ?? ""} className="w-full">
-          <NativeSelectOption value="">No supplier</NativeSelectOption>
-          {suppliers.map((s) => <NativeSelectOption key={s.id} value={s.id}>{s.name}</NativeSelectOption>)}
-        </NativeSelect>
+        <Choice id="supplierId" name="supplierId" defaultValue={ingredient?.supplierId ?? ""} className="w-full" emptyLabel="No supplier" options={suppliers.map((s) => ({ value: s.id, label: s.name }))} />
       </FormField>
     </>
   );
@@ -108,13 +108,9 @@ async function Ingredients({ sp, suppliers, canManage, canAdjust }: { sp: Params
     >
       <div className="flex flex-col gap-4">
         <FilterBar clearHref="/inventory?tab=ingredients" hidden={{ tab: "ingredients" }}>
-          <FilterField label="Search code or name"><Input name="q" defaultValue={sp.q} className="w-56" /></FilterField>
+          <FilterField label="Search code or name"><Input name="q" defaultValue={sp.q} className="w-64" /></FilterField>
           <FilterField label="Stock status">
-            <NativeSelect name="status" defaultValue={sp.status ?? ""}>
-              <NativeSelectOption value="">All</NativeSelectOption>
-              <NativeSelectOption value="LOW">Low stock</NativeSelectOption>
-              <NativeSelectOption value="OK">Above reorder level</NativeSelectOption>
-            </NativeSelect>
+            <Choice name="status" defaultValue={sp.status ?? ""} className="w-44" emptyLabel="All ingredients" options={[{ value: "LOW", label: "Low stock" }, { value: "OK", label: "Above reorder level" }]} />
           </FilterField>
         </FilterBar>
         <Table>
@@ -146,12 +142,7 @@ async function Ingredients({ sp, suppliers, canManage, canAdjust }: { sp: Params
                       <FormSheet trigger="Adjust stock" title={`Adjust stock: ${i.name}`} description={`Current quantity ${qty(i.currentQty)} ${i.unit}. Adjustments are recorded in the audit log with your name and the time.`} action={adjustStock} submitLabel="Record adjustment" variant="outline" size="sm">
                         <input type="hidden" name="ingredientId" value={i.id} />
                         <FormField name="direction" label="Type of adjustment">
-                          <NativeSelect id="direction" name="direction" defaultValue="" className="w-full">
-                            <NativeSelectOption value="">Choose a type</NativeSelectOption>
-                            <NativeSelectOption value="INCREASE">Increase (stock count correction)</NativeSelectOption>
-                            <NativeSelectOption value="DECREASE">Decrease (stock count correction)</NativeSelectOption>
-                            <NativeSelectOption value="WASTE">Write off as waste (damaged, spoiled or expired)</NativeSelectOption>
-                          </NativeSelect>
+                          <Choice id="direction" name="direction" defaultValue="" className="w-full" placeholder="Choose a type" options={[{ value: "INCREASE", label: "Increase (stock count correction)" }, { value: "DECREASE", label: "Decrease (stock count correction)" }, { value: "WASTE", label: "Write off as waste (damaged, spoiled or expired)" }]} />
                         </FormField>
                         <FormField name="quantity" label={`Quantity (${i.unit})`}><Input id="quantity" name="quantity" type="number" min="0" step="0.001" /></FormField>
                         <FormField name="reason" label="Reason"><Input id="reason" name="reason" /></FormField>
@@ -179,10 +170,7 @@ async function Suppliers({ canManage }: { canManage: boolean }) {
       <FormField name="email" label="Email (optional)"><Input id="email" name="email" type="email" defaultValue={s?.email ?? ""} /></FormField>
       <FormField name="address" label="Address (optional)"><Input id="address" name="address" defaultValue={s?.address ?? ""} /></FormField>
       <FormField name="isActive" label="Status">
-        <NativeSelect id="isActive" name="isActive" defaultValue={s && !s.isActive ? "false" : "true"} className="w-full">
-          <NativeSelectOption value="true">Active</NativeSelectOption>
-          <NativeSelectOption value="false">Inactive</NativeSelectOption>
-        </NativeSelect>
+        <Choice id="isActive" name="isActive" defaultValue={s && !s.isActive ? "false" : "true"} className="w-full" options={[{ value: "true", label: "Active" }, { value: "false", label: "Inactive" }]} />
       </FormField>
     </>
   );
@@ -219,8 +207,31 @@ async function Suppliers({ canManage }: { canManage: boolean }) {
   );
 }
 
-async function Deliveries({ sp, suppliers, canReceive }: { sp: Params; suppliers: SupplierOption[]; canReceive: boolean }) {
-  const ingredients = await prisma.ingredient.findMany({ orderBy: { name: "asc" } });
+/** The Record delivery button and form, in the page header so it is reachable from every tab. */
+function DeliverySheet({ suppliers, ingredients }: { suppliers: SupplierOption[]; ingredients: { id: number; name: string; unit: string }[] }) {
+  return (
+    <FormSheet trigger="Record delivery" title="Record delivery" description="Stock is increased as soon as the delivery is saved." action={receiveDelivery} submitLabel="Save delivery">
+      <FormField name="supplierId" label="Supplier">
+        <Choice id="supplierId" name="supplierId" defaultValue="" className="w-full" placeholder="Choose a supplier" options={suppliers.map((s) => ({ value: s.id, label: s.name }))} />
+      </FormField>
+      <FormField name="deliveryDate" label="Delivery date"><Input id="deliveryDate" name="deliveryDate" type="date" max={isoDate(today())} defaultValue={isoDate(today())} className="w-fit" /></FormField>
+      <div className="flex flex-col gap-1.5">
+        <p className="text-sm font-medium">Ingredients received</p>
+        <LineItems
+          addLabel="Add ingredient"
+          columns={[
+            { key: "ingredientId", label: "Ingredient", type: "select", options: ingredients.map((i) => ({ value: String(i.id), label: `${i.name} (${i.unit})` })) },
+            { key: "batchNumber", label: "Batch number", type: "text" },
+            { key: "quantity", label: "Quantity", type: "number", step: "0.001" },
+            { key: "expiryDate", label: "Expiry date", type: "date" },
+          ]}
+        />
+      </div>
+    </FormSheet>
+  );
+}
+
+async function Deliveries({ sp, suppliers }: { sp: Params; suppliers: SupplierOption[] }) {
   const page = Math.max(1, Number(sp.page) || 1);
   const where = {
     ...(Number(sp.supplier) ? { supplierId: Number(sp.supplier) } : {}),
@@ -237,40 +248,14 @@ async function Deliveries({ sp, suppliers, canReceive }: { sp: Params; suppliers
     <Section
       title="Ingredient deliveries"
       description="Each delivery line becomes an ingredient batch with its own batch number and expiry date."
-      action={canReceive && (
-        <FormSheet trigger="Record delivery" title="Record delivery" description="Stock is increased as soon as the delivery is saved." action={receiveDelivery} submitLabel="Save delivery">
-          <FormField name="supplierId" label="Supplier">
-            <NativeSelect id="supplierId" name="supplierId" defaultValue="" className="w-full">
-              <NativeSelectOption value="">Choose a supplier</NativeSelectOption>
-              {suppliers.map((s) => <NativeSelectOption key={s.id} value={s.id}>{s.name}</NativeSelectOption>)}
-            </NativeSelect>
-          </FormField>
-          <FormField name="deliveryDate" label="Delivery date"><Input id="deliveryDate" name="deliveryDate" type="date" max={isoDate(today())} defaultValue={isoDate(today())} className="w-fit" /></FormField>
-          <div className="flex flex-col gap-1.5">
-            <p className="text-sm font-medium">Ingredients received</p>
-            <LineItems
-              addLabel="Add ingredient"
-              columns={[
-                { key: "ingredientId", label: "Ingredient", type: "select", options: ingredients.map((i) => ({ value: String(i.id), label: `${i.name} (${i.unit})` })) },
-                { key: "batchNumber", label: "Batch number", type: "text" },
-                { key: "quantity", label: "Quantity", type: "number", step: "0.001" },
-                { key: "expiryDate", label: "Expiry date", type: "date" },
-              ]}
-            />
-          </div>
-        </FormSheet>
-      )}
     >
       <div className="flex flex-col gap-4">
         <FilterBar clearHref="/inventory?tab=deliveries" hidden={{ tab: "deliveries" }}>
           <FilterField label="Supplier">
-            <NativeSelect name="supplier" defaultValue={sp.supplier ?? ""}>
-              <NativeSelectOption value="">All suppliers</NativeSelectOption>
-              {suppliers.map((s) => <NativeSelectOption key={s.id} value={s.id}>{s.name}</NativeSelectOption>)}
-            </NativeSelect>
+            <Choice name="supplier" defaultValue={sp.supplier ?? ""} className="w-44" emptyLabel="All suppliers" options={suppliers.map((s) => ({ value: s.id, label: s.name }))} />
           </FilterField>
-          <FilterField label="From"><Input type="date" name="from" defaultValue={sp.from} /></FilterField>
-          <FilterField label="To"><Input type="date" name="to" defaultValue={sp.to} /></FilterField>
+          <FilterField label="From"><Input type="date" name="from" defaultValue={sp.from} className="w-40" /></FilterField>
+          <FilterField label="To"><Input type="date" name="to" defaultValue={sp.to} className="w-40" /></FilterField>
         </FilterBar>
         <Table>
           <TableHeader>
@@ -312,20 +297,12 @@ async function Batches({ sp, nearExpiryDays, canAdjust }: { sp: Params; nearExpi
     <Section title="Ingredient batches and expiry dates" description={`Batches are used earliest expiry first. A batch is near expiry when it expires within ${nearExpiryDays} day(s).`}>
       <div className="flex flex-col gap-4">
         <FilterBar clearHref="/inventory?tab=batches" hidden={{ tab: "batches" }}>
-          <FilterField label="Search ingredient or batch"><Input name="q" defaultValue={sp.q} className="w-56" /></FilterField>
+          <FilterField label="Search ingredient or batch"><Input name="q" defaultValue={sp.q} className="w-64" /></FilterField>
           <FilterField label="Expiry status">
-            <NativeSelect name="status" defaultValue={sp.status ?? ""}>
-              <NativeSelectOption value="">All</NativeSelectOption>
-              <NativeSelectOption value="EXPIRED">Expired</NativeSelectOption>
-              <NativeSelectOption value="NEAR">Near expiry</NativeSelectOption>
-              <NativeSelectOption value="OK">In date</NativeSelectOption>
-            </NativeSelect>
+            <Choice name="status" defaultValue={sp.status ?? ""} className="w-44" emptyLabel="Any expiry date" options={[{ value: "EXPIRED", label: "Expired" }, { value: "NEAR", label: "Near expiry" }, { value: "OK", label: "In date" }]} />
           </FilterField>
           <FilterField label="Show">
-            <NativeSelect name="show" defaultValue={sp.show ?? ""}>
-              <NativeSelectOption value="">Batches with stock left</NativeSelectOption>
-              <NativeSelectOption value="all">All batches</NativeSelectOption>
-            </NativeSelect>
+            <Choice name="show" defaultValue={sp.show ?? ""} className="w-44" emptyLabel="Batches with stock left" options={[{ value: "all", label: "All batches" }]} />
           </FilterField>
         </FilterBar>
         <Table>
@@ -380,20 +357,13 @@ async function Movements({ sp }: { sp: Params }) {
       <div className="flex flex-col gap-4">
         <FilterBar clearHref="/inventory?tab=movements" hidden={{ tab: "movements" }}>
           <FilterField label="Item">
-            <NativeSelect name="item" defaultValue={sp.item ?? ""}>
-              <NativeSelectOption value="">All items</NativeSelectOption>
-              <NativeSelectOption value="products">Finished products</NativeSelectOption>
-              {ingredients.map((i) => <NativeSelectOption key={i.id} value={i.id}>{i.name}</NativeSelectOption>)}
-            </NativeSelect>
+            <Choice name="item" defaultValue={sp.item ?? ""} className="w-44" emptyLabel="All items" options={[{ value: "products", label: "Finished products" }, ...ingredients.map((i) => ({ value: i.id, label: i.name }))]} />
           </FilterField>
           <FilterField label="Movement type">
-            <NativeSelect name="type" defaultValue={sp.type ?? ""}>
-              <NativeSelectOption value="">All types</NativeSelectOption>
-              {types.map((t) => <NativeSelectOption key={t} value={t}>{STATUS_LABELS[t]}</NativeSelectOption>)}
-            </NativeSelect>
+            <Choice name="type" defaultValue={sp.type ?? ""} className="w-44" emptyLabel="All types" options={types.map((t) => ({ value: t, label: STATUS_LABELS[t] }))} />
           </FilterField>
-          <FilterField label="From"><Input type="date" name="from" defaultValue={sp.from} /></FilterField>
-          <FilterField label="To"><Input type="date" name="to" defaultValue={sp.to} /></FilterField>
+          <FilterField label="From"><Input type="date" name="from" defaultValue={sp.from} className="w-40" /></FilterField>
+          <FilterField label="To"><Input type="date" name="to" defaultValue={sp.to} className="w-40" /></FilterField>
         </FilterBar>
         <Table>
           <TableHeader>

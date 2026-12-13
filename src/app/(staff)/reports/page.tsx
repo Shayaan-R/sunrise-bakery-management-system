@@ -2,9 +2,8 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { addDays, fmtDate, fmtDateTime, isoDate, money, parseDate, qty, today } from "@/lib/utils";
 import { ReportService, type ReportFilter } from "@/services/ReportService";
-import { EmptyRow, FilterBar, FilterField, PageHeader, Section, StatusBadge, TabLinks } from "@/components/layout";
+import { Choice, EmptyRow, FilterBar, FilterField, PageHeader, Section, StatusBadge, TabLinks } from "@/components/layout";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 // Which filters each report uses. "status" holds the options of its status filter.
@@ -40,22 +39,16 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <Section title={report.label} description={report.dates ? `${fmtDate(parseDate(filter.from))} to ${fmtDate(parseDate(filter.to))}` : "Current position"}>
         <div className="flex flex-col gap-4">
           <FilterBar clearHref={`/reports?tab=${tab}`} hidden={{ tab }}>
-            {report.dates && <FilterField label="From"><Input type="date" name="from" defaultValue={filter.from} /></FilterField>}
-            {report.dates && <FilterField label="To"><Input type="date" name="to" defaultValue={filter.to} /></FilterField>}
+            {report.dates && <FilterField label="From"><Input type="date" name="from" defaultValue={filter.from} className="w-40" /></FilterField>}
+            {report.dates && <FilterField label="To"><Input type="date" name="to" defaultValue={filter.to} className="w-40" /></FilterField>}
             {report.category && (
               <FilterField label="Product category">
-                <NativeSelect name="category" defaultValue={sp.category ?? ""}>
-                  <NativeSelectOption value="">All categories</NativeSelectOption>
-                  {categories.map((c) => <NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>)}
-                </NativeSelect>
+                <Choice name="category" defaultValue={sp.category ?? ""} className="w-44" emptyLabel="All categories" options={categories.map((c) => ({ value: c.id, label: c.name }))} />
               </FilterField>
             )}
             {statusFilter && (
               <FilterField label={statusFilter.label}>
-                <NativeSelect name="status" defaultValue={sp.status ?? ""}>
-                  <NativeSelectOption value="">All</NativeSelectOption>
-                  {statusFilter.options.map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
-                </NativeSelect>
+                <Choice name="status" defaultValue={sp.status ?? ""} className="w-44" emptyLabel="All" options={statusFilter.options.map(([value, label]) => ({ value, label }))} />
               </FilterField>
             )}
           </FilterBar>

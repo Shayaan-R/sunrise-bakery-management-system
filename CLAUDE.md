@@ -11,7 +11,8 @@ counter sales and reports, for six roles (Administrator, Bakery Manager, Product
 Inventory Staff, Customer).
 
 The case study in `docs/brief/Case_Study.docx` is the source of truth for scope. A plain-language guide to the
-whole project is in `docs/PROJECT_SUMMARY.md`.
+whole project is in `docs/PROJECT_SUMMARY.md`. The group, each member's role, the module each one owns and the
+sprint dates (June to December 2026) are in `docs/TEAM.md`; the reports are generated from that split.
 
 ## Stack
 
@@ -32,6 +33,7 @@ npm run db:reset     # drop and recreate the database from the migrations
 python tests/ui_check.py           # browser check + report screenshots (app must be running; reseed afterwards)
 python docs/diagrams/build.py      # regenerate every diagram from the schema and the services
 python docs/report/build_report.py # regenerate the group report from the template
+python docs/report/build_individual_report.py # regenerate the four individual report drafts
 ```
 
 Demo accounts (local only): `admin`, `manager`, `baker`, `sales`, `inventory`, `customer`, password `Bakery@123`.
@@ -39,7 +41,8 @@ Demo accounts (local only): `admin`, `manager`, `baker`, `sales`, `inventory`, `
 ## Where things are
 
 ```
-prisma/schema.prisma      19 tables (17 from the case study + audit_logs + system_settings)
+prisma/schema.prisma      20 tables (17 from the case study + audit_logs + system_settings + product_images)
+prisma/seed-images/       sample product photos, named by product code (credits in CREDITS.md)
 prisma/seed.ts            45 simulated days of bakery activity; checks stock consistency before writing
 src/middleware.ts         redirects requests without a session cookie to /login
 src/lib/auth.ts           sessions, PERMISSIONS (role matrix), can(), assertCan(), requireUser(), HOME
@@ -47,21 +50,25 @@ src/lib/db.ts             Prisma client, Tx type, nextReference()
 src/lib/utils.ts          RuleError, ActionResult, money/qty/date helpers, status labels
 src/services/             all business rules, one class per area:
   AdminService              users, sign-in, settings, audit()
-  ProductService            catalogue, prices, availability(), changeStock()
+  ProductService            catalogue, prices, photos, availability(), changeStock()
   InventoryService          suppliers, ingredients, deliveries, batches, consume(), usable(), alerts()
   ProductionService         recipes, estimate(), planBatch(), startBatch(), completeBatch()
-  OrderService              orders, TRANSITIONS, setPrepared(), changeStatus(), cancel()
+  OrderService              orders, TRANSITIONS, setPrepared(), prepareAll(), changeStatus(), cancel()
   SalesService              recordSale()
   ReportService             dashboard and the nine reports (read-only)
 src/app/actions.ts        every server action; each passes form data to one service method
-src/app/(staff)/          one page.tsx per staff screen (+ production/[id], orders/[id])
+src/app/(staff)/          one page.tsx per staff screen (+ production/[id], orders/[id], sales/history)
 src/app/shop/page.tsx     customer area
 src/app/login, register, denied
-src/components/forms.tsx  ActionForm, FormSheet, FormField, ActionButton, LineItems, Reveal, OrderFields
-src/components/layout.tsx PageHeader, TabLinks, FilterBar, StatusBadge, Pager, EmptyRow, Stat, Section
-src/components/app-sidebar.tsx
+src/app/product-image/[id]/route.ts   serves a product photo
+src/components/forms.tsx  ActionForm, FormSheet, FormField, ActionButton, Choice (the only dropdown), LineItems,
+                          Reveal, OrderFields, FilterBar, ProductImage, ProductTiles, PointOfSale, ShopOrder (browser components)
+src/components/layout.tsx PageHeader, TabLinks, FilterField, StatusBadge, Pager, EmptyRow, Stat, Section, BrandMark,
+                          AuthShell (re-exports Choice, FilterBar, ProductImage)
+src/components/app-sidebar.tsx  grouped sidebar with badges, and CurrentPage (the top bar's "where am I")
 src/components/ui/        shadcn/ui components (generated; do not restyle)
-tests/business-rules.test.ts   TC-01 to TC-28
+src/app/globals.css       the theme: "pandan and yolk" colours, Figtree, the type scale and the table look
+tests/business-rules.test.ts   TC-01 to TC-31
 tests/ui_check.py              UI-01 to UI-12
 docs/                     briefs, diagrams, screenshots, report builders, PROJECT_SUMMARY.md
 ```
@@ -83,5 +90,5 @@ The service method calls `assertCan`, validates input with zod, and makes every 
 - A customer order takes product stock when it becomes Ready for Collection, and returns it if cancelled.
 - Date-only columns (delivery, expiry, production date) are UTC midnight. Use `parseDate`, `today`, `isoDate`.
 - Money is `Decimal(10,2)`, quantities are `Decimal(12,3)`. Totals are always calculated on the server.
-- TC-01 to TC-06 are fixed to the six scenarios in the report template. New tests start at TC-29.
+- TC-01 to TC-06 are fixed to the six scenarios in the report template. New tests start at TC-32.
 - `docs/report/*.docx` are generated. Change the builder scripts, not the Word files.

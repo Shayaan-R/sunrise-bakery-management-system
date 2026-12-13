@@ -8,19 +8,63 @@ Built with Next.js 15 (TypeScript), MySQL 8, Prisma and shadcn/ui.
 
 ## Run it
 
-You need Node.js 20 or newer and MySQL 8 (MariaDB 10.6+ also works).
+### 1. Install the tools
 
-1. Create an empty database: `CREATE DATABASE sbms;`
-2. Copy `.env.example` to `.env` and put your MySQL user and password in `DATABASE_URL`.
-3. Run:
+- **Node.js 20 or newer** (includes npm). Check with `node -v` and `npm -v`.
+- **MySQL 8** (MariaDB 10.6+ also works). Make sure the MySQL service is running and you know a user and password that can create databases (usually `root`).
+- **Git**, to clone the repository.
+
+Open a **new** terminal after installing anything, so it picks up the new `PATH`. If `node` or `mysql` is "not recognised", the program is installed but its folder is not on `PATH`:
+
+- Node installed with a version manager (fnm, nvm) may only work in the terminal where the manager is set up. Either add the manager's default Node folder to `PATH` (for fnm on Windows: `%APPDATA%\fnm\aliases\default`) or install Node from nodejs.org.
+- MySQL on Windows: add `C:\Program Files\MySQL\MySQL Server 8.0\bin` to `PATH`, or use the "MySQL 8.0 Command Line Client" from the Start menu instead.
+
+### 2. Create the databases
 
 ```bash
-npm install
-npm run setup     # creates the tables and loads the sample data
-npm run dev       # then open http://localhost:3000
+mysql -u root -p -e "CREATE DATABASE sbms; CREATE DATABASE sbms_test;"
 ```
 
-`npm run db:seed` puts the sample data back at any time.
+`sbms` holds the application data. `sbms_test` is only used by the automated tests.
+
+### 3. Create `.env`
+
+Copy `.env.example` to `.env` (keep `.env.example`; `.env` is not committed) and fill in your MySQL user and password:
+
+```
+DATABASE_URL="mysql://root:YOUR_MYSQL_PASSWORD@localhost:3306/sbms"
+SESSION_SECRET="any-long-random-text-of-at-least-32-characters"
+```
+
+If the password contains `@ # / : ? % &`, URL-encode those characters (for example `@` becomes `%40`, `#` becomes `%23`).
+
+### 4. Install and start
+
+```bash
+npm ci               # installs the exact versions in package-lock.json
+npx prisma generate  # builds the database client (see note below)
+npm run setup        # creates the 20 tables and loads 45 days of sample data
+npm run dev          # then open http://localhost:3000
+```
+
+Sign in with one of the demo accounts below. Stop the server with Ctrl+C. `npm run db:seed` puts the sample data back at any time.
+
+Notes:
+
+- **Use `npm ci`, not `npm install`,** so you get the versions the project was built and tested with (Next.js 15, Prisma 6, Vitest 3).
+- **Do not run `npm audit fix --force`.** It upgrades to Next.js 16, Prisma 7 and Vitest 5, which break the project. The audit warnings npm prints are expected for a local project.
+- `npx prisma generate` normally runs by itself after install. Newer npm versions (11.x) can block install scripts and print "packages have install scripts not yet covered by allowScripts"; running it by hand covers that case and is harmless otherwise.
+- The warning "`package.json#prisma` is deprecated" is harmless.
+
+### Troubleshooting
+
+| Message | Cause and fix |
+|---|---|
+| `P1000: Authentication failed` | Wrong user or password in `DATABASE_URL` in `.env`. |
+| `P1001: Can't reach database server` | MySQL is not running. On Windows check the `MySQL80` service in Services. |
+| `P1012 ... datasource property url is no longer supported` | Prisma 7 got installed. Run `git checkout -- package.json package-lock.json`, then `npm ci`. |
+| `Unknown database 'sbms'` | Step 2 was skipped. |
+| `Port 3000 is in use` | Another server is running. Stop it, or use the address Next.js prints. |
 
 ## Demo accounts
 
@@ -38,7 +82,7 @@ Every account uses the password `Bakery@123`. These accounts are for local demon
 ## Where things are
 
 ```
-prisma/schema.prisma       database design (19 tables)
+prisma/schema.prisma       database design (20 tables)
 prisma/migrations/         SQL that creates the tables
 prisma/seed.ts             sample data: 45 simulated days of bakery activity
 src/middleware.ts          sends visitors without a session to the sign-in page
@@ -66,18 +110,36 @@ docs/                      PROJECT_SUMMARY.md, briefs, diagrams, screenshots, re
 ## Tests
 
 ```bash
-npm run lint && npm run typecheck
-npm test                       # 28 business-rule tests (needs an empty database called sbms_test)
-python tests/ui_check.py       # 12 browser checks and the report screenshots (app must be running)
+npm run lint         # expect no errors
+npm run typecheck    # expect no errors
 ```
 
-`npm test` uses the database `sbms_test` with the same user as `.env`. To use another one, set `TEST_DATABASE_URL`. See the top of `tests/ui_check.py` for how to run the browser check.
+### Business-rule tests (31 tests)
+
+The tests run against the separate database `sbms_test`, never the working data. They rebuild and reseed it each run. Tell them how to connect by setting `TEST_DATABASE_URL` (the same user and password as `.env`, but database `sbms_test`):
+
+```powershell
+# Windows PowerShell
+$env:TEST_DATABASE_URL="mysql://root:YOUR_MYSQL_PASSWORD@localhost:3306/sbms_test"; npm test
+```
+
+```bash
+# macOS / Linux / Git Bash
+TEST_DATABASE_URL="mysql://root:YOUR_MYSQL_PASSWORD@localhost:3306/sbms_test" npm test
+```
+
+Expected: `Tests 31 passed (31)`. Without `TEST_DATABASE_URL` the tests try the MySQL user `sbms` with password `sbms`, which fails on most machines with an authentication error and then "No test files found".
+
+### Browser check (optional)
+
+`python tests/ui_check.py` signs in as every role, runs 12 checks and saves the report screenshots. It needs Python with Playwright and the app running; see the top of `tests/ui_check.py`. It overwrites `docs/screenshots/` and changes the sample data, so run `npm run db:seed` afterwards.
 
 ## Documents
 
 - `docs/PROJECT_SUMMARY.md` explains the whole project in plain language.
 - `docs/report/SBMS_Group_Report.docx` is the group report. Yellow highlights mark what the group still has to fill in.
-- `docs/report/Individual_Report_Shayaan.docx` is the individual report draft.
-- `docs/diagrams/build.py` and `docs/report/build_report.py` regenerate the diagrams and the report.
+- `docs/report/Individual_Report_<Name>.docx` are the four individual report drafts, one per member.
+- `docs/TEAM.md` lists the members, their roles, the modules each owns and the sprint dates.
+- `docs/diagrams/build.py`, `docs/report/build_report.py` and `docs/report/build_individual_report.py` regenerate the diagrams and the reports.
 
 No real payments are processed. Prices are shown in MVR.

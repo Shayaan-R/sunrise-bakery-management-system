@@ -86,6 +86,15 @@ export class OrderService {
     await prisma.orderItem.update({ where: { id: itemId }, data: { prepared } });
   }
 
+  /** Confirms every item of an order as prepared in one step. Returns how many items were changed. */
+  static async prepareAll(actor: Actor, orderId: number) {
+    assertCan(actor, "orders.prepare");
+    const order = await prisma.customerOrder.findUniqueOrThrow({ where: { id: orderId } });
+    if (order.status !== "IN_PREPARATION") throw new RuleError("Items can only be marked while the order is In Preparation.");
+    const { count } = await prisma.orderItem.updateMany({ where: { orderId, prepared: false }, data: { prepared: true } });
+    return count;
+  }
+
   /** Moves an order to its next status, enforcing the allowed order of statuses and the preparation rule. */
   static async changeStatus(actor: Actor, orderId: number, to: OrderStatus) {
     assertCan(actor, "orders.manage");

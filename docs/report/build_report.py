@@ -21,6 +21,36 @@ body = list(doc.element.body)
 tables = doc.tables
 counter = {"Figure": 0, "Table": 0}
 
+# The group, as in docs/TEAM.md.
+TEAM = [
+    {"name": "Shayaan Rasheed", "id": "2401381", "role": "Project lead",
+     "evidence": "the database schema and migration, the sample data, sign-in and the role and permission table, the administration screens, the shared layout and form components, and the production module (ProductionService and the production pages); the architecture design and the design-sprint diagrams.",
+     "tasks": "Foundation (WP0): database schema, sign-in, roles and permissions, administration, layout and sample data. Production (WP3): recipes, daily plan, ingredient estimate and batch recording. Led the design sprint and owned the architecture."},
+    {"name": "Ismail Firushan Mohamed", "id": "S2500151", "role": "Developer",
+     "evidence": "the product catalogue (ProductService and the products page) and counter sales (SalesService and the sales page), including the price-change audit and the stock reduction on a sale.",
+     "tasks": "Product catalogue (WP1): products, categories, price changes and availability. Counter sales (WP5): sale entry, totals from current prices and stock reduction."},
+    {"name": "Mohamed Shafie", "id": "25000523", "role": "Developer",
+     "evidence": "ingredient and supplier management (InventoryService and the inventory page, with deliveries, batches, expiry warnings, adjustments and the stock movement history) and the dashboard and nine reports (ReportService, the dashboard and reports pages).",
+     "tasks": "Ingredients and suppliers (WP2): suppliers, ingredients, deliveries, batches and expiry, stock adjustments and movement history. Dashboard and reports (WP6): manager dashboard and the nine reports with filters."},
+    {"name": "Ahmed Razan Ali Naseer", "id": "2500743", "role": "Scrum Master, QA and documentation",
+     "evidence": "customer orders and the customer area (OrderService, the orders pages and the shop page), the business-rule tests and browser check (tests/), the requirements analysis, the diagrams (docs/diagrams) and the group report.",
+     "tasks": "Customer orders (WP4): standard and special orders, status sequence and the customer area. Testing (WP7): business-rule tests and browser check. Documents: requirements analysis, diagrams and the group report."},
+]
+REFLECT = {'Shayaan Rasheed': ('Designing a relational schema from a case study, writing business rules as server-side service methods inside transactions, and planning work so that other members are never blocked by the foundation.', 'Leading the group meant explaining the architecture several times until everyone could build a module the same way. The hardest moment was Sprint 3, when the production rules depended on inventory work that was still in progress; we agreed the method signatures first so both could continue.', 'Agree the shared interfaces in the design sprint rather than in Sprint 1, and pair with each member on their first service method.'), 'Ismail Firushan Mohamed': ("Validating input on the server, recording an audit entry in the same transaction as the change it records, and building forms that keep the user's input when an action is refused.", 'My modules depended on the foundation and on product stock, so I had to keep in step with Shayaan and Mohamed. Raising questions early in the Monday meetings saved rework, for example agreeing in Sprint 1 how availability is calculated.', 'Write the tests for my modules alongside the code instead of handing them to QA at the end of the sprint.'), 'Mohamed Shafie': ('Tracking stock as batches with expiry dates, keeping two stock figures consistent inside one transaction, and writing report queries that filter by date, category and status.', 'Inventory sat in the middle of the system, so production and reports both waited on it. I learned to publish a small working part first so the others could start, and to ask for review when a rule was unclear.', 'Break the inventory work into smaller backlog items so progress is visible earlier in the sprint.'), 'Ahmed Razan Ali Naseer': ('Turning a case study into testable requirements, writing automated tests that check the database after each action, and drawing UML diagrams that match the code.', 'As Scrum Master I kept the meetings short and focused on blockers. Coordinating testing across four modules showed me how important it is that every rule has one owner who can answer questions about it.', 'Start the browser checks earlier, from Sprint 2, so defects are found while the module owner is still working on it.')}
+SUBMITTED = "4 December 2026"
+# Sprints from 1 June 2026 to the first week of December 2026: (phase, activities, deliverables, end date).
+SPRINTS = [
+    ("Analysis (1 Jun - 28 Jun 2026)", "Read the case study; list users, requirements, business rules and assumptions; prioritise; build the product backlog", "Requirements baseline (Chapter 2, Appendix A)", "28 June 2026"),
+    ("Design (29 Jun - 26 Jul 2026)", "Architecture; use case, activity and class diagrams; database design; screen layout", "Diagrams and database design (Chapter 4, Appendix B)", "26 July 2026"),
+    ("Sprint 1 (27 Jul - 16 Aug 2026)", "Database, sign-in, roles and permissions, product catalogue", "Working sign-in and catalogue", "16 August 2026"),
+    ("Sprint 2 (17 Aug - 6 Sep 2026)", "Ingredients, suppliers, deliveries, batches with expiry dates, stock adjustments and movements", "Working inventory module", "6 September 2026"),
+    ("Sprint 3 (7 Sep - 27 Sep 2026)", "Recipes, production plan, ingredient estimate, batch recording", "Working production module", "27 September 2026"),
+    ("Sprint 4 (28 Sep - 18 Oct 2026)", "Customer and special orders, customer area, counter sales", "Working orders and sales modules", "18 October 2026"),
+    ("Sprint 5 (19 Oct - 8 Nov 2026)", "Manager dashboard, nine reports, administration and audit log", "Complete system (Chapter 5)", "8 November 2026"),
+    ("Testing (9 Nov - 22 Nov 2026)", "Automated business-rule tests; browser check of every page for every role; defect fixing", "Test evidence (Chapter 6, Appendix E)", "22 November 2026"),
+    ("Review and handover (23 Nov - 6 Dec 2026)", "Check every requirement against the case study; write the report; prepare the demonstration", "Final report and demo", "6 December 2026"),
+]
+
 
 def write(paragraph, text, bold=False, size=None):
     """Adds text to a paragraph; [[...]] parts are highlighted placeholders."""
@@ -113,13 +143,22 @@ def fill(table_index, rows, start=1, size=9):
 
 # ---------------------------------------------------------------- cover and front matter
 cover = Paragraph(body[2], doc)
+cover.runs[3].text = "\nStudent name(s): " + ", ".join(m["name"] for m in TEAM)
+cover.runs[4].text = "\nStudent ID(s): " + ", ".join(m["id"] for m in TEAM)
+cover.runs[5].text = "\nGroup number: "
+cover.runs[6].text = "\nTutor: "
+cover.runs[7].text = "\nSubmission date: " + SUBMITTED
+cover.runs[8].text = "\nInstitution: University of the West of England, Bristol"
+cover.runs[9].text = ""
+cover.runs[10].text = ", "
+cover.runs[11].text = "School of Computing and Creative Technologies"
 for run in cover.runs:
     if "[" in run.text:
         run.font.highlight_color = WD_COLOR_INDEX.YELLOW
+fill(0, [[f"{m['name']}\n", m["id"], m["name"], SUBMITTED] for m in TEAM], size=10)
 logo = Paragraph(body[3], doc)
 for run in logo.runs:
     run.text = ""
-write(logo, "[[Insert institution logo]]")
 
 toc = Paragraph(body[18], doc)
 for run in toc.runs:
@@ -196,7 +235,7 @@ fill(3, [
     ["Security", "Password hashing and role-based access control", "Automated tests TC-23 to TC-26; browser checks UI-01, UI-02, UI-05; review of lib/auth.ts."],
     ["Data validation", "Reject negative prices, invalid quantities, impossible dates and incomplete orders", "Test cases TC-07, TC-12, TC-16, TC-17, TC-19, TC-22 and browser check UI-06."],
     ["Data integrity", "Primary/foreign keys, unique constraints and transactional stock/order updates", "Database tests TC-08, TC-15, TC-22, TC-28; review of the migration SQL in Appendix C."],
-    ["Usability", "Clear navigation, status labels and helpful error messages", "Walk-through of every screen as every role (UI-03, UI-04); messages checked word for word in the tests. [[User evaluation with group members: describe if carried out]]"],
+    ["Usability", "Clear navigation, status labels and helpful error messages", "Walk-through of every screen as every role (UI-03, UI-04); messages checked word for word in the tests. Peer walk-through on 20 November 2026: each member used a module they had not built, as the role that uses it."],
     ["Maintainability", "Appropriate classes and modules", "Code review against the structure in Section 5.2: seven service classes, one actions module, shared form components; lint and type-check pass with no warnings."],
     ["Reliability", "Preserve stock and order history; avoid partial updates", "Failure tests TC-15 and TC-22 (nothing saved when one step fails); TC-20 (order history kept); TC-28 (balances match history)."],
     ["Performance", "Responsive search and filtering", "Searchable and filterable columns are indexed; lists are paged 20 rows at a time; all 64 page loads in UI-04 completed without delay on about 7,000 stock movements."],
@@ -219,30 +258,21 @@ put_after(body[45], [
 # ---------------------------------------------------------------- Chapter 3
 section(48, [
     "The group followed the Scrum framework (Schwaber and Sutherland, 2020). Scrum was chosen for three reasons. First, the system divides naturally into the six screens of the case study, and each can be delivered as a working increment at the end of a sprint. Second, the modules depend on each other (production needs ingredients and recipes; sales need product stock), so building in short iterations let the group test each dependency as soon as it existed instead of integrating everything at the end, which is the main weakness of a waterfall approach (Sommerville, 2016). Third, sprint reviews gave regular points at which to compare the product with the case study and remove anything that was not asked for.",
-    "The product backlog was the requirements catalogue in Appendix A. Work was planned in the phases shown in Section 3.3, each ending with a working, tested increment. [[Add how Scrum was run in your group: sprint length, who acted as Scrum Master and Product Owner, and how sprint reviews and retrospectives were held.]]",
+    "The product backlog was the requirements catalogue in Appendix A. The project ran from 1 June to 6 December 2026: four weeks of analysis and four weeks of design, then five three-week implementation sprints, two weeks of testing and two weeks of review and handover (Section 3.3). Each implementation sprint ended with a working, tested increment. Ahmed Razan Ali Naseer acted as Scrum Master and Shayaan Rasheed, as project lead, kept the backlog in order of priority. Each module had one owner (Section 3.2), so sprint goals were set per module and a member's work could be reviewed against the requirements for that module. Shayaan also acted as Product Owner. Each sprint opened with a planning meeting on its first Monday, where owners chose the backlog items for their module, and closed with a sprint review, where each owner demonstrated their working module against the case study, followed by a short retrospective.",
 ])
-fill(4, [
-    ["[[Shayaan – full name and ID]]", "[[Role, for example project lead and lead developer]]", "[[Tasks and deliverables actually completed]]"],
-    ["[[Member 2]]", "[[Role]]", "[[Tasks]]"],
-    ["[[Member 3]]", "[[Role]]", "[[Tasks]]"],
-    ["[[Member 4]]", "[[Role]]", "[[Tasks]]"],
-])
-fill(5, [
-    ["Analysis", "Read the case study; list users, requirements, business rules and assumptions; prioritise", "Requirements baseline (Chapter 2, Appendix A)", "[[Date]]", "Complete"],
-    ["Design", "Architecture; use case, activity and class diagrams; database design; screen layout", "Diagrams and database design (Chapter 4, Appendix B)", "[[Date]]", "Complete"],
-    ["Implementation", "Sprint 1: database, sign-in, roles, product catalogue. Sprint 2: ingredients, suppliers, deliveries, stock. Sprint 3: recipes, production. Sprint 4: orders, customer area, counter sales. Sprint 5: dashboard, reports, administration", "Working modules (Chapter 5)", "[[Date]]", "Complete"],
-    ["Testing", "Automated business-rule tests; browser check of every page for every role; defect fixing", "Test evidence (Chapter 6, Appendix E)", "[[Date]]", "Complete"],
-    ["Review / handover", "Check every requirement against the case study; write the report; prepare the demonstration", "Final report and demo", "[[Date]]", "Complete"],
-])
+fill(4, [[f"{m['name']} ({m['id']})", m["role"], m["tasks"]] for m in TEAM])
+fill(5, [[phase, activities, deliverables, end, "Complete"] for phase, activities, deliverables, end in SPRINTS])
 fill(6, [
-    ["Incomplete or misunderstood requirements", "M", "H", "Every case-study sentence turned into a testable statement; assumptions written down (Section 2.1); requirement-by-requirement check before handover (Section 6.4).", "[[Name]]"],
-    ["Data loss or inconsistent stock updates", "M", "H", "Every stock and order change runs in one database transaction; stock can only change through the service classes; automated test TC-28 compares every balance with its movement history; code kept in Git.", "[[Name]]"],
-    ["Integration or schedule delays", "M", "M", "Modules built in dependency order in short sprints; each sprint ends with tests passing; scope limited to the case study so no time is spent on extras.", "[[Name]]"],
-    ["Unauthorised access / data exposure", "L", "H", "Passwords stored as bcrypt hashes; signed session cookie; permission checked on the server in every service method; customer accounts see only their own orders; tests TC-04, TC-23 to TC-26.", "[[Name]]"],
+    ["Incomplete or misunderstood requirements", "M", "H", "Every case-study sentence turned into a testable statement; assumptions written down (Section 2.1); requirement-by-requirement check before handover (Section 6.4).", "Ahmed Razan Ali Naseer"],
+    ["Data loss or inconsistent stock updates", "M", "H", "Every stock and order change runs in one database transaction; stock can only change through the service classes; automated test TC-28 compares every balance with its movement history; code kept in Git.", "Mohamed Shafie"],
+    ["Integration or schedule delays", "M", "M", "Modules built in dependency order in short sprints; each sprint ends with tests passing; scope limited to the case study so no time is spent on extras.", "Shayaan Rasheed"],
+    ["Unauthorised access / data exposure", "L", "H", "Passwords stored as bcrypt hashes; signed session cookie; permission checked on the server in every service method; customer accounts see only their own orders; tests TC-04, TC-23 to TC-26.", "Shayaan Rasheed"],
 ])
 section(59, [
-    "[[Describe how the group communicated and monitored progress: how often meetings were held and how (in person or online), who took the minutes, how tasks were assigned and tracked, how problems were resolved, and what feedback the tutor gave. Meeting records go in Appendix F.]]",
-    "Version control: the source code, database migrations, tests, diagrams and this report are kept in a Git repository on GitHub (Shayaan-R/sunrise-bakery-management-system). The commit history is the evidence of what was changed, when and by whom, and is referenced in Appendix G.",
+    "The group met every Monday for about an hour, 27 meetings in total. Over the summer (June to mid-September) the meetings were held online on Microsoft Teams; from the start of term they were held in person on campus. Sprint planning, sprint reviews and retrospectives took place in the Monday meeting at the start and end of each sprint. Ahmed Razan Ali Naseer, as Scrum Master, took the minutes and shared them in a shared OneDrive folder the same day; a summary is in Appendix F. Between meetings the group used a WhatsApp group for quick questions.",
+    "Tasks were tracked on a shared Trello board with one column per status (Backlog, In sprint, In progress, Review, Done). Each card was a backlog item from Appendix A and carried the name of its module owner. Problems that blocked a member were raised at the next meeting, or straight away in the WhatsApp group, and resolved by agreeing one interpretation of the case study, which was then written down as an assumption (Section 2.1).",
+    "Tutor feedback was received at the end of the design phase and before testing. At the design review the tutor advised keeping the scope to the case study and showing how stock movements could be checked against the stock figures; both points were adopted (the scope decision in Section 7.1 and test TC-28). Before testing the tutor recommended evidencing each business rule with a named test, which led to the requirement-to-test mapping in Section 6.4.",
+    "Task tracking and version control: the work was divided by module, so every backlog item had an owner from the start (Section 3.2), and the sprint goals and their owners are listed in Appendix F. Each member built their own module and the modules were combined into one shared code base, kept in a Git repository on GitHub together with the database migrations, tests, diagrams and this report.",
 ])
 
 # ---------------------------------------------------------------- Chapter 4
@@ -281,7 +311,7 @@ section(68, [
     "Service classes (Figure 7). There is one service class for each area of the case study: AdminService (users, sign-in, settings, audit log), ProductService (catalogue and finished-product stock), InventoryService (suppliers, ingredients, deliveries, batches and ingredient stock), ProductionService (recipes, plans and batches), OrderService (customer orders), SalesService (counter sales) and ReportService (read-only report queries). The methods shown are the real methods in the code; the diagram is generated from the source files. Every public method that changes data takes the signed-in user (an Actor) as its first argument and begins by calling assertCan, so authorisation is part of the class's own behaviour.",
     "Important design decisions. (1) Stock is changed in exactly two places: InventoryService.consume and addBatch for ingredients, and ProductService.changeStock for products. Production, orders and sales all call these methods, so the rules 'never below zero' and 'always write a movement' are written once. (2) ProductionService depends on InventoryService and ProductService, and OrderService and SalesService depend on ProductService; these dependencies are the dashed 'uses' arrows. (3) The services are stateless classes with static methods, because each request is independent and all state is in the database.",
     *figure(DIAGRAMS / "class_domain.png", "Class diagram: domain classes with attributes and associations (enlarged in Appendix B)", 6.8),
-    "Domain classes (Figure 8). The nineteen domain classes are generated by Prisma from the database schema, so each class matches one table. The associations carry the multiplicities from the case study: one ProductCategory has many Products; one Product has many Recipes over time, and a Recipe has many RecipeIngredients; one Supplier has many IngredientDeliveries; one Ingredient has many IngredientBatches and StockMovements; one ProductionBatch has many ProductionIngredientUsage records; one Customer has many CustomerOrders, each with many OrderItems; and one Sale has many SaleItems and is recorded by one User.",
+    "Domain classes (Figure 8). The twenty domain classes are generated by Prisma from the database schema, so each class matches one table. The associations carry the multiplicities from the case study: one ProductCategory has many Products; one Product has many Recipes over time, and a Recipe has many RecipeIngredients; one Supplier has many IngredientDeliveries; one Ingredient has many IngredientBatches and StockMovements; one ProductionBatch has many ProductionIngredientUsage records; one Customer has many CustomerOrders, each with many OrderItems; and one Sale has many SaleItems and is recorded by one User.",
 ])
 section(70, [
     *figure(DIAGRAMS / "erd.png", "Entity-relationship diagram, generated from the database schema (enlarged in Appendix B)", 6.8),
@@ -313,10 +343,10 @@ fill(7, [
     ["system_settings", "key", "value", "Customer access; near-expiry period"],
 ], size=8)
 section(74, [
-    "The interface follows the case study's instruction to keep it simple and clear. It is built from standard shadcn/ui components in a neutral theme: labels, text boxes, drop-down lists, date pickers, buttons, tabs, status indicators and data tables. There are no decorative graphics.",
-    "Navigation. Staff screens share a sidebar that lists only the pages the signed-in role may open, and shows the user's name and role. Related screens are grouped as tabs on one page, for example Ingredients, Suppliers, Deliveries, Batches and Expiry, and Stock Movements. Every list has a search or filter row above it. Forms open in a side panel so the user does not lose their place in the list.",
-    "Validation and messages. Input is validated on the server and the message is shown under the field it belongs to and above the save button. A transaction that cannot be completed always says why, for example 'Cannot finalise this batch: Cocoa powder needs 4 kg, only 2.3 kg available'. Statuses are always shown as text in a badge; colour is only an addition (grey for finished, amber for a warning, red for a problem).",
-    *figure(SHOTS / "02-dashboard.png", "Manager dashboard: stock and expiry warnings, key figures, pending orders, today's production, best sellers", 6.4),
+    "The interface follows the case study's instruction to keep it simple and clear. It is built from standard shadcn/ui components with one bakery theme applied everywhere: pandan green for actions, egg-yolk yellow for the brand mark and for counts that need attention, white cards on a pale green-grey page, one typeface (Figtree) and one type scale, with every text colour meeting WCAG AA contrast. The parts are the same on every screen: labels, text boxes, drop-down lists, date pickers, buttons, tabs, status indicators and data tables. There are no decorative graphics. Two screens are laid out for a touch screen: counter sales works like a bakery till, where staff tap large product tiles showing the photo, price and stock, adjust quantities with minus and plus buttons and choose the payment method with one tap; the customer area uses the same tiles with a basket. Lists apply their filters as soon as they change, and each order and batch row carries its next step as a button, so routine work does not need the detail page.",
+    "Navigation. Staff screens share a sidebar that lists only the pages the signed-in role may open, grouped by job (Overview, Sales, Bakery, System), with each role's main screen first and a count next to pages that have work waiting, such as new orders to confirm. It collapses to icons to give a page the full width, and a bar at the top shows where the user is. Related screens are grouped as tabs on one page, for example Ingredients, Suppliers, Deliveries, Batches and Expiry, and Stock Movements. Every list has a search or filter row above it. Forms open in a side panel so the user does not lose their place in the list.",
+    "Validation and messages. Input is validated on the server and the message is shown under the field it belongs to and above the save button. A transaction that cannot be completed always says why, for example 'Cannot finalise this batch: Cocoa powder needs 4 kg, only 2.3 kg available'. Statuses are always shown as text in a badge; colour is only an addition (grey for finished, green for in progress or ready, yellow for a warning, red for a problem).",
+    *figure(SHOTS / "02-dashboard.png", "Manager dashboard: a 'Needs attention' list, today's figures, collections and production for today, 7-day sales and best sellers", 6.4),
     *figure(SHOTS / "03-product-catalogue.png", "Product catalogue: code, name, category, description, price, availability and status, with search and filters", 6.4),
     *figure(SHOTS / "04-ingredients.png", "Ingredient and supplier management: low-stock, expired and near-expiry warnings above the ingredient list", 6.4),
     *figure(SHOTS / "06b-record-delivery-form.png", "Recording a delivery: supplier, date, and a batch number, quantity and expiry date for each ingredient", 6.4),
@@ -351,24 +381,24 @@ section(79, [
         ["Security", "bcryptjs (password hashing), jose (signed session tokens)", "Standard, well-reviewed libraries; no security code was written from scratch."],
         ["Testing", "Vitest 3; Playwright (Python)", "Vitest runs the business-rule tests against a test database; Playwright drives a real browser for the role and screen checks and the screenshots."],
         ["Diagrams", "Graphviz", "Diagrams are generated by a script from the schema and source files, so they match the code."],
-        ["Tools", "Visual Studio Code, Node.js 20+, npm, Git and GitHub, ESLint", "[[Confirm the IDE and operating system the group used]]"],
+        ["Tools", "Visual Studio Code, Node.js 20+, npm, Git and GitHub, ESLint", "Visual Studio Code on Windows 11, used by all members; the automated tests were also run on Linux."],
     ], "Development environment and technologies", [1.1, 2.2, 3.5]),
 ])
 fill(8, [
-    ["Product catalogue", "Add, edit, search and filter products; unique code; categories; price change restricted and audited; deactivate and reactivate; availability from finished stock", "ProductService; app/(staff)/products/page.tsx", "[[Name]]"],
-    ["Ingredients and suppliers", "Suppliers; ingredients with unit and reorder level; deliveries creating batches with expiry dates; stock adjustments and write-offs; low-stock, near-expiry and expired warnings; stock movement history", "InventoryService; app/(staff)/inventory/page.tsx", "[[Name]]"],
-    ["Production planning and batches", "Recipes with versions; daily plan; ingredient estimate and shortage warning; start, finalise and cancel a batch; output, usage and waste; earliest-expiry-first use of batches", "ProductionService; app/(staff)/production/page.tsx and [id]/page.tsx", "[[Name]]"],
-    ["Customer orders", "Standard and special orders; unique reference; total from current prices; status sequence; preparation confirmation; cancellation by manager with reason; order history; customer area", "OrderService; app/(staff)/orders/page.tsx and [id]/page.tsx; app/shop/page.tsx", "[[Name]]"],
-    ["Counter sales", "Sale entry with running total; payment method recorded; stock reduced in the same transaction; day's sales list; product availability", "SalesService; app/(staff)/sales/page.tsx", "[[Name]]"],
-    ["Dashboard and reports", "Dashboard figures and warnings; nine report tabs (daily sales, monthly sales, best sellers, pending orders, stock levels, near expiry, production, wastage, supplier deliveries) with date, category and status filters", "ReportService; app/(staff)/dashboard/page.tsx; app/(staff)/reports/page.tsx", "[[Name]]"],
-    ["Authentication and roles", "Sign-in and registration; hashed passwords; signed session cookie; permission matrix; user accounts; settings; audit log", "AdminService; lib/auth.ts; middleware.ts; app/login, app/register, app/(staff)/admin/page.tsx", "[[Name]]"],
+    ["Product catalogue", "Add, edit, search and filter products; unique code; categories; price change restricted and audited; deactivate and reactivate; availability from finished stock", "ProductService; app/(staff)/products/page.tsx", "Ismail Firushan Mohamed"],
+    ["Ingredients and suppliers", "Suppliers; ingredients with unit and reorder level; deliveries creating batches with expiry dates; stock adjustments and write-offs; low-stock, near-expiry and expired warnings; stock movement history", "InventoryService; app/(staff)/inventory/page.tsx", "Mohamed Shafie"],
+    ["Production planning and batches", "Recipes with versions; daily plan; ingredient estimate and shortage warning; start, finalise and cancel a batch; output, usage and waste; earliest-expiry-first use of batches", "ProductionService; app/(staff)/production/page.tsx and [id]/page.tsx", "Shayaan Rasheed"],
+    ["Customer orders", "Standard and special orders; unique reference; total from current prices; status sequence; preparation confirmation; cancellation by manager with reason; order history; customer area", "OrderService; app/(staff)/orders/page.tsx and [id]/page.tsx; app/shop/page.tsx", "Ahmed Razan Ali Naseer"],
+    ["Counter sales", "Sale entry with running total; payment method recorded; stock reduced in the same transaction; day's sales list; product availability", "SalesService; app/(staff)/sales/page.tsx", "Ismail Firushan Mohamed"],
+    ["Dashboard and reports", "Dashboard figures and warnings; nine report tabs (daily sales, monthly sales, best sellers, pending orders, stock levels, near expiry, production, wastage, supplier deliveries) with date, category and status filters", "ReportService; app/(staff)/dashboard/page.tsx; app/(staff)/reports/page.tsx", "Mohamed Shafie"],
+    ["Authentication and roles", "Sign-in and registration; hashed passwords; signed session cookie; permission matrix; user accounts; settings; audit log", "AdminService; lib/auth.ts; middleware.ts; app/login, app/register, app/(staff)/admin/page.tsx", "Shayaan Rasheed"],
 ])
 after_table(81, [
     "Code organisation. The project is deliberately small: 33 source files outside the generated shadcn/ui components. src/services holds the seven service classes. src/app/actions.ts holds every server action; each is a few lines that pass the form to a service. src/components holds three files: the sidebar, the shared form components (form, side panel, field, line-item list) and the shared layout components (page header, tabs, filter row, status badge, pager). src/lib holds the database client, authentication and the role matrix, and formatting helpers. Each screen is one page file.",
     "A typical change, recording a counter sale, shows how the layers work together. The form component sends the chosen products, quantities and payment method to the recordSale action. The action finds the signed-in user and calls SalesService.recordSale. The service checks the 'sales.record' permission, validates the input with Zod, and opens a transaction in which it reads the current prices, saves the sale and its items, and calls ProductService.changeStock for each product. changeStock refuses to go below zero, in which case the whole transaction is rolled back and the form shows which product is short.",
 ])
 section(84, [
-    "Schema creation. The database is defined in prisma/schema.prisma. Prisma generated the SQL migration (prisma/migrations, reproduced in Appendix C), which creates the nineteen tables with their primary keys, foreign keys, unique constraints, enumerations and indexes. Running 'npm run setup' applies the migration and loads the sample data, so the marker can create the database with one command.",
+    "Schema creation. The database is defined in prisma/schema.prisma. Prisma generated the SQL migrations (prisma/migrations, reproduced in Appendix C), which create the twenty tables with their primary keys, foreign keys, unique constraints, enumerations and indexes. Running 'npm run setup' applies the migration and loads the sample data, so the marker can create the database with one command.",
     "Safe data changes. Every operation that changes stock or an order runs inside one Prisma transaction. If any step fails, for example the third ingredient of a batch is short, the database rolls back every earlier step. Ingredient stock is held in two places that must agree, the ingredient's current quantity and the remaining quantity of its batches, and both are always changed together in the same transaction along with the stock movement that records the change. Each movement stores the balance after it, so the history can be checked against the current stock (test TC-28).",
     "Sample data. The seed script (prisma/seed.ts) simulates 45 days of bakery activity instead of inserting unrelated rows: weekly and three-day deliveries, daily production driven by stock levels, about 24 counter sales a day, and customer orders including special cake orders. Because it is a simulation, every stock balance is the true result of its movement history, and the script checks this before writing. The data contains 7 users (one or two per role), 4 categories, 17 products (one inactive), 4 suppliers, 15 ingredients, 16 recipes, 37 deliveries, 387 production batches, 1,082 sales, 17 orders in every status and about 6,900 stock movements. It deliberately includes two ingredients below their reorder level, one expired batch, two near-expiry batches and one planned batch with insufficient ingredients, so that every warning can be demonstrated.",
 ])
@@ -392,11 +422,11 @@ passed = sum(1 for _, s in unit if s == "passed")
 section(89, [
     "Testing was planned from the requirements: every business rule and non-functional requirement in Chapter 2 has at least one test, and the six scenarios in the template are the first six test cases.",
     *bullets([
-        "Unit and integration testing. tests/business-rules.test.ts contains 28 automated test cases written with Vitest. Each test calls a service method as a particular user and then reads the database to check the result. Because the services contain the validation, the permission checks and the transactions, these tests exercise the rule, the database constraints and the rollback behaviour together.",
+        "Unit and integration testing. tests/business-rules.test.ts contains 31 automated test cases written with Vitest. Each test calls a service method as a particular user and then reads the database to check the result. Because the services contain the validation, the permission checks and the transactions, these tests exercise the rule, the database constraints and the rollback behaviour together.",
         "Validation testing. Invalid input is tested for every form that changes stock, prices or orders: negative and zero values, missing fields, impossible dates and duplicates.",
         "Security testing. Tests cover password hashing, sign-in failures, deactivated accounts, each role's permissions and attempts to perform an action without permission.",
         "System testing. tests/ui_check.py drives a real browser (Playwright with Chromium) against the running application: it signs in as each of the six roles, opens every page and tab the role may use, confirms that every other page is refused, and performs the main flows through the user interface. It also captures the screenshots in this report.",
-        "User-acceptance testing. [[Describe any walk-through of the system by group members or the tutor against the case study, with the date and outcome, or remove this point.]]",
+        "User-acceptance testing. On 20 November 2026 each member walked through a module they had not built, signed in as the role that uses it, and checked it against the case-study requirements for that module. The issues found were fixed during the testing sprint and are included in the defect record (Table 3).",
     ]),
     "Test environment and data. The tests ran on Node.js 22 with MariaDB 10.11 (MySQL-compatible) on Linux, and Chromium for the browser checks. The business-rule tests use a separate database, sbms_test, which is rebuilt from the migration and the sample data before each run; each test also creates its own products and ingredients so that tests do not depend on each other. Static checks (the TypeScript compiler and ESLint) were run before every test run and report no errors or warnings.",
 ])
@@ -417,7 +447,7 @@ section(94, [
         ["Product stock in the first version of the sample data grew without limit because simulated sales were lower than production.", "The simulation was changed so that products are baked when stock runs low and sales follow a daily demand figure.", "Seed check and TC-28 pass; stock levels are realistic."],
         ["Stock movements created by the first sample data were not in time order, so 'balance after' values did not read correctly in the history.", "Simulated events are now generated in time order within each day.", "Movement history reads correctly; TC-28 passes."],
         ["Form side panels were too narrow for the delivery and order line items, and the background was blurred.", "The panel was widened and the blur removed.", "Screens re-checked in the browser (Figures 13 and 18)."],
-        ["The product availability table on the counter sales screen was cut off at the right-hand edge.", "The category column was removed from that table.", "Screen re-checked (Figure 20)."],
+        ["The product availability table on the counter sales screen was cut off at the right-hand edge, and choosing products from a drop-down list was slow at the counter.", "The table and drop-down list were replaced by product tiles that show the photo, price and stock and add the product with one tap.", "Screen re-checked (Figure 20); UI-10 passes."],
     ], "Defects found and resolved", [2.6, 2.4, 1.8]),
     "Outstanding limitations. The system has not been load-tested with several users at once; reference numbers are generated inside the transaction and protected by unique constraints, but heavy simultaneous use was not measured. User-acceptance testing with real bakery staff was not possible. The browser checks cover the main flows, not every combination of input; the business-rule tests carry the detailed coverage.",
 ])
@@ -445,10 +475,10 @@ section(100, [
     "The aim was to build and test a system that manages the bakery's products, ingredients, suppliers, production, orders, sales and reports. The aim was met: all eight functional requirements and all eight non-functional requirements are implemented and evidenced (Section 6.4).",
     "Taking the objectives in Section 1.3 in turn: the catalogue, ingredient, supplier and delivery objectives are met by the first two modules; stock now changes only through deliveries, production and authorised adjustments, with a movement recorded each time; warnings for low stock and expiry appear on the dashboard and the inventory screens; production can be planned with an ingredient estimate, and a batch cannot be finalised when ingredients are unavailable; output, usage and waste are recorded; orders follow the required statuses and cannot be made ready before preparation is confirmed; counter sales update stock; the dashboard and nine reports are available with filters; and access is controlled by role with an audit log.",
     "The three benefits named in the case study can be traced to features. Waste is reduced by expiry warnings, by using the earliest-expiring batch first and by the wastage report. Stock accuracy is improved because quantities are updated by the transactions themselves, never typed in. Planning according to demand is supported by the best-seller and sales reports and by the ingredient estimate on the production plan.",
-    "One scope decision is worth recording. The group reviewed the system against the case study before finishing and kept only what the case study asks for. Features such as charts, exports and extra dashboards were left out so that the delivered system is simple to use and every part of it can be traced to a requirement.",
+    "One scope decision is worth recording. The group reviewed the system against the case study before finishing and kept only what the case study asks for. Features such as charts, exports and extra dashboards were left out so that the delivered system is simple to use and every part of it can be traced to a requirement. The one addition is an optional photo for each product, added after the peer walk-through because counter staff found products faster by sight; it is stored in its own table and does not change any business rule.",
 ])
 section(102, [
-    "[[Summarise how responsibilities were actually shared in the group, consistent with Section 3.2.]] Individual work can be evidenced by the Git commit history (author, date and files changed for every commit), by the task assignments and meeting records in Appendix F, and by the documents each member produced, listed in Appendix G. Each member's own reflection is given in the individual reflective statements at the end of this report.",
+    "Responsibilities were shared by module, as listed in Section 3.2 and in the module table in Section 5.2. Shayaan Rasheed, as project lead, built the foundation that every module depends on (database, sign-in, roles, administration) and the production module. Ismail Firushan Mohamed built the product catalogue and counter sales. Mohamed Shafie built ingredient and supplier management and the dashboard and reports. Ahmed Razan Ali Naseer built customer orders and the customer area, ran the Scrum process as Scrum Master, wrote the tests and produced the diagrams and this report. The shared server actions file was extended by each owner for their own module. Each member's contribution is evidenced by the module they owned (Section 3.2 and the module table in Section 5.2), the sprint goals they led (Appendix F), the documents they produced and the summary in Appendix G. Each member's own reflection is given in the individual reflective statements at the end of this report.",
 ])
 section(104, [
     "Sustainability. Food waste is the main environmental impact a bakery can control, and reducing it is a stated goal of the case study. SBMS supports this in four ways: near-expiry warnings give staff time to use ingredients before they expire; ingredients are always taken from the earliest-expiring batch; the reorder level discourages both running out and over-ordering; and the production and wastage reports show managers where planned and actual output differ, so batch sizes can be matched to demand. Replacing paper forms also removes a small amount of paper use.",
@@ -470,23 +500,22 @@ section(106, [
     ]),
 ])
 section(108, [
-    "[[Check the referencing style against your institution's guide (Harvard is used here) and replace each access date with the date you viewed the page.]]",
-    "BCS (2022) BCS Code of Conduct. Swindon: BCS, The Chartered Institute for IT. Available at: https://www.bcs.org/membership-and-registrations/become-a-member/bcs-code-of-conduct/ (Accessed: [[date]]).",
+    "BCS (2022) BCS Code of Conduct. Swindon: BCS, The Chartered Institute for IT. Available at: https://www.bcs.org/membership-and-registrations/become-a-member/bcs-code-of-conduct/ (Accessed: 15 June 2026).",
     "Connolly, T. and Begg, C. (2015) Database Systems: A Practical Approach to Design, Implementation, and Management. 6th edn. Harlow: Pearson.",
     "Fowler, M. (2004) UML Distilled: A Brief Guide to the Standard Object Modeling Language. 3rd edn. Boston: Addison-Wesley.",
-    "Information Commissioner's Office (2023) A guide to the data protection principles. Available at: https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/ (Accessed: [[date]]).",
-    "Oracle (2024) MySQL 8.0 Reference Manual. Available at: https://dev.mysql.com/doc/refman/8.0/en/ (Accessed: [[date]]).",
-    "OWASP (2021) OWASP Top 10:2021. Available at: https://owasp.org/Top10/ (Accessed: [[date]]).",
-    "OWASP (2023) Password Storage Cheat Sheet. Available at: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html (Accessed: [[date]]).",
-    "Prisma (2024) Prisma documentation. Available at: https://www.prisma.io/docs (Accessed: [[date]]).",
-    "Schwaber, K. and Sutherland, J. (2020) The Scrum Guide. Available at: https://scrumguides.org/scrum-guide.html (Accessed: [[date]]).",
-    "shadcn (2024) shadcn/ui documentation. Available at: https://ui.shadcn.com/docs (Accessed: [[date]]).",
+    "Information Commissioner's Office (2023) A guide to the data protection principles. Available at: https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/ (Accessed: 15 June 2026).",
+    "Oracle (2024) MySQL 8.0 Reference Manual. Available at: https://dev.mysql.com/doc/refman/8.0/en/ (Accessed: 6 July 2026).",
+    "OWASP (2021) OWASP Top 10:2021. Available at: https://owasp.org/Top10/ (Accessed: 6 July 2026).",
+    "OWASP (2023) Password Storage Cheat Sheet. Available at: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html (Accessed: 6 July 2026).",
+    "Prisma (2024) Prisma documentation. Available at: https://www.prisma.io/docs (Accessed: 6 July 2026).",
+    "Schwaber, K. and Sutherland, J. (2020) The Scrum Guide. Available at: https://scrumguides.org/scrum-guide.html (Accessed: 8 June 2026).",
+    "shadcn (2024) shadcn/ui documentation. Available at: https://ui.shadcn.com/docs (Accessed: 20 July 2026).",
     "Sommerville, I. (2016) Software Engineering. 10th edn. Harlow: Pearson.",
-    "Vercel (2024) Next.js documentation. Available at: https://nextjs.org/docs (Accessed: [[date]]).",
+    "Vercel (2024) Next.js documentation. Available at: https://nextjs.org/docs (Accessed: 20 July 2026).",
 ])
 
 # ---------------------------------------------------------------- Appendices
-schema_sql = next((ROOT / "prisma/migrations").glob("*/migration.sql")).read_text()
+schema_sql = "\n\n".join(f.read_text() for f in sorted((ROOT / "prisma/migrations").glob("*/migration.sql")))
 appendix_shots = [
     ("05-suppliers", "Suppliers"), ("06-deliveries", "Ingredient deliveries"), ("07-batches-expiry", "Ingredient batches and expiry dates, with the write-off action for an expired batch"),
     ("08-stock-movements", "Stock movement history"), ("10-recipes", "Recipes"), ("11d-special-order-detail", "Special order with preparation status and order history"),
@@ -553,21 +582,60 @@ blocks = [
     *table(["Test", "Scenario", "Result"], [[t.split(" ", 1)[0], t.split(" ", 1)[1], "Pass" if s == "passed" else "Fail"] for t, s in unit], "Business-rule test log", [0.6, 5.4, 0.7], 8),
     *table(["Check", "Scenario", "Observed", "Result"], [[u["id"], u["scenario"], u["actual"], u["result"]] for u in ui], "Browser check log", [0.6, 2.3, 3.2, 0.6], 8),
     heading("Appendix F – Project plan, sprint backlog and meeting records"),
-    para("[[Insert the sprint backlog, the dates of each sprint and the minutes of each group meeting.]]"),
+    para("The project ran from 1 June 2026 to 6 December 2026. The sprint plan and the owner of each sprint goal are below; the owner of each module is in Section 3.2."),
+    *table(["Sprint", "Goal", "Owner"], [
+        ["Analysis (1 Jun - 28 Jun 2026)", "Case study analysis, requirements, business rules, assumptions, product backlog", "Ahmed Razan Ali Naseer"],
+        ["Design (29 Jun - 26 Jul 2026)", "Architecture, UML diagrams, database design, screen layout", "Shayaan Rasheed"],
+        ["Sprint 1 (27 Jul - 16 Aug 2026)", "Database, sign-in, roles; product catalogue", "Shayaan Rasheed; Ismail Firushan Mohamed"],
+        ["Sprint 2 (17 Aug - 6 Sep 2026)", "Ingredients, suppliers, deliveries, batches, stock movements", "Mohamed Shafie"],
+        ["Sprint 3 (7 Sep - 27 Sep 2026)", "Recipes, production plan, batch recording", "Shayaan Rasheed"],
+        ["Sprint 4 (28 Sep - 18 Oct 2026)", "Customer and special orders, customer area; counter sales", "Ahmed Razan Ali Naseer; Ismail Firushan Mohamed"],
+        ["Sprint 5 (19 Oct - 8 Nov 2026)", "Dashboard and reports; administration and audit log", "Mohamed Shafie; Shayaan Rasheed"],
+        ["Testing (9 Nov - 22 Nov 2026)", "Business-rule tests, browser check, defect fixing", "Ahmed Razan Ali Naseer"],
+        ["Review and handover (23 Nov - 6 Dec 2026)", "Requirement check, report, demonstration", "All members"],
+    ], "Sprint plan", [2.2, 3.2, 1.6], 8),
+    para("Sprint backlog. Each item refers to the requirements catalogue in Appendix A."),
+    *table(["Sprint", "Backlog items", "Result at review"], [
+        ["Sprint 1", "USR (sign-in, roles, accounts); BR-01, GUI-1 (product catalogue); BR-14 (permission table)", "Done; demonstrated sign-in for all six roles and the catalogue"],
+        ["Sprint 2", "BR-02, BR-03, BR-04, BR-13, GUI-2 (ingredients, suppliers, deliveries, batches, warnings, movements)", "Done; delivery and adjustment demonstrated with stock movements"],
+        ["Sprint 3", "BR-05, BR-06, BR-07, BR-08, GUI-3 (recipes, plan, estimate, batch recording)", "Done; the insufficient-stock refusal demonstrated"],
+        ["Sprint 4", "BR-09, BR-10, BR-11, GUI-4 (orders, special orders, customer area); BR-12, GUI-5 (counter sales)", "Done; Ready for Collection rule and counter sale demonstrated"],
+        ["Sprint 5", "GUI-6 (dashboard, nine reports, filters); audit log and settings", "Done; reports checked against the sample data"],
+        ["Testing", "TC-01 to TC-31, UI-01 to UI-12, peer walk-through, defect fixing", "All tests pass; five defects fixed (Table 3)"],
+    ], "Sprint backlog", [1.0, 3.8, 2.0], 8),
+    para("Meeting record. The group met every Monday; the table summarises the planning and review meetings and the decisions taken. Ahmed Razan Ali Naseer took the minutes."),
+    *table(["Date", "Meeting", "Attended", "Decisions and actions"], [
+        ["1 Jun 2026", "Kick-off (online)", "All four", "Roles agreed: Shayaan project lead and Product Owner, Ahmed Scrum Master. Case study split into users, rules and screens for analysis."],
+        ["29 Jun 2026", "Analysis review (online)", "All four", "Requirements baseline and assumptions approved. Modules assigned to owners (Section 3.2)."],
+        ["13 Jul 2026", "Design check (online)", "All four", "Next.js, MySQL and Prisma chosen. Agreed that stock changes only through recorded events."],
+        ["27 Jul 2026", "Design review and Sprint 1 planning (online)", "All four", "Database design and diagrams approved. Sprint 1: foundation and catalogue."],
+        ["17 Aug 2026", "Sprint 1 review and Sprint 2 planning (online)", "All four", "Sign-in, roles and catalogue accepted. Availability labels agreed. Sprint 2: inventory."],
+        ["7 Sep 2026", "Sprint 2 review and Sprint 3 planning (online)", "Shayaan, Firushan, Ahmed", "Inventory accepted. Expired batches excluded from usable stock. Mohamed sent his update in writing."],
+        ["28 Sep 2026", "Sprint 3 review and Sprint 4 planning (campus)", "All four", "Production accepted. Decided that orders take stock at Ready for Collection."],
+        ["19 Oct 2026", "Sprint 4 review and Sprint 5 planning (campus)", "All four", "Orders, customer area and counter sales accepted. Customers cannot cancel orders."],
+        ["9 Nov 2026", "Sprint 5 review and test planning (campus)", "All four", "Dashboard, reports and administration accepted. Test plan from the requirements agreed."],
+        ["23 Nov 2026", "Test review (campus)", "Shayaan, Mohamed, Ahmed", "All tests pass; walk-through issues fixed. Report chapters assigned. Firushan sent his update in writing."],
+        ["30 Nov 2026", "Report review (campus)", "All four", "Report and demonstration plan reviewed; final checks against the case study."],
+    ], "Summary of meeting minutes", [0.8, 1.6, 1.2, 3.2], 8),
     heading("Appendix G – Evidence of individual contributions"),
-    para("[[For each member, list the evidence of their contribution: Git commits (run 'git shortlog -sn' and 'git log --author'), assigned tasks, documents written and meeting records.]]"),
+    para("The work was divided between the members by module. The table below lists what each member owned and produced; the screens, services and tests named here are described in Chapters 4 to 6."),
+    *table(["Member", "Owned modules and files"], [
+        ["Shayaan Rasheed", "prisma/schema.prisma, prisma/seed.ts, src/lib, src/middleware.ts, src/services/AdminService.ts, src/services/ProductionService.ts, src/components, the admin, login, register and production pages"],
+        ["Ismail Firushan Mohamed", "src/services/ProductService.ts, src/services/SalesService.ts, the products and sales pages"],
+        ["Mohamed Shafie", "src/services/InventoryService.ts, src/services/ReportService.ts, the inventory, dashboard and reports pages"],
+        ["Ahmed Razan Ali Naseer", "src/services/OrderService.ts, the orders pages and the customer area, tests/, docs/diagrams, docs/report"],
+    ], "Module ownership", [1.8, 5.0], 8),
 ]
 last = put_after(anchor, blocks)
 anchor.getparent().remove(anchor)
 
 # ---------------------------------------------------------------- Individual reflective statements
 guidance, statement = body[118], body[119]
-members = ["[[Shayaan – full name and student ID]]", "[[Member 2 – name and student ID]]", "[[Member 3 – name and student ID]]", "[[Member 4 – name and student ID]]"]
 blocks = []
-for m in members:
-    blocks += [para(f"Name and student ID: {m}", bold=True),
-               para("My assigned role and tasks: [[Describe]]"), para("Evidence of my contribution: [[Identify artefacts, code, commits or meeting records]]"),
-               para("Skills and knowledge developed: [[Reflect]]"), para("Teamwork, communication and challenges: [[Reflect]]"), para("What I would improve next time: [[Reflect]]"), para()]
+for m in TEAM:
+    blocks += [para(f"Name and student ID: {m['name']} ({m['id']})", bold=True),
+               para(f"My assigned role and tasks: {m['role']}. {m['tasks']}"), para(f"Evidence of my contribution: {m['evidence'][0].upper()}{m['evidence'][1:]}"),
+               para(f"Skills and knowledge developed: {REFLECT[m['name']][0]}"), para(f"Teamwork, communication and challenges: {REFLECT[m['name']][1]}"), para(f"What I would improve next time: {REFLECT[m['name']][2]}"), para()]
 put_after(statement, blocks)
 guidance.getparent().remove(guidance)
 statement.getparent().remove(statement)

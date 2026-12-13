@@ -28,21 +28,41 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
     <>
       <PageHeader title={`Batch ${batch.reference}`} description={`${batch.product.name}, production date ${fmtDate(batch.productionDate)}`}>
         <Button variant="outline" asChild><Link href={`/production?tab=plan&date=${isoDate(batch.productionDate)}`}>Back to plan</Link></Button>
-        {batch.status === "PLANNED" && canRecord && <ActionButton action={startBatch} values={{ id: batch.id }} label="Start batch" variant="default" size="default" />}
+        {batch.status === "PLANNED" && canRecord && <ActionButton action={startBatch} values={{ id: batch.id }} label="Start batch" variant="default" size="default" disabled={short.length > 0} title={short.length > 0 ? "Not enough ingredients to start this batch" : undefined} />}
         {open && can(user.role, "production.plan") && <ActionButton action={cancelBatch} values={{ id: batch.id }} label="Cancel batch" size="default" />}
       </PageHeader>
 
       <Section title="Batch details">
         <dl className="grid gap-4 text-sm sm:grid-cols-3 lg:grid-cols-6">
-          <div><dt className="text-muted-foreground">Status</dt><dd><StatusBadge status={batch.status} /></dd></div>
-          <div><dt className="text-muted-foreground">Recipe</dt><dd>{batch.recipe.name}</dd></div>
-          <div><dt className="text-muted-foreground">Responsible staff</dt><dd>{batch.staff.fullName}</dd></div>
-          <div><dt className="text-muted-foreground">Planned quantity</dt><dd>{batch.plannedQty} units</dd></div>
-          <div><dt className="text-muted-foreground">Actual quantity</dt><dd>{batch.actualQty === null ? "-" : `${batch.actualQty} units`}</dd></div>
-          <div><dt className="text-muted-foreground">Damaged or wasted</dt><dd>{batch.status === "COMPLETED" ? `${batch.wasteQty} units` : "-"}</dd></div>
+          <div><dt className="text-xs font-medium text-muted-foreground">Status</dt><dd className="mt-1"><StatusBadge status={batch.status} /></dd></div>
+          <div><dt className="text-xs font-medium text-muted-foreground">Recipe</dt><dd className="mt-1">{batch.recipe.name}</dd></div>
+          <div><dt className="text-xs font-medium text-muted-foreground">Responsible staff</dt><dd className="mt-1">{batch.staff.fullName}</dd></div>
+          <div><dt className="text-xs font-medium text-muted-foreground">Planned quantity</dt><dd className="mt-1">{batch.plannedQty} units</dd></div>
+          <div><dt className="text-xs font-medium text-muted-foreground">Actual quantity</dt><dd className="mt-1">{batch.actualQty === null ? "-" : `${batch.actualQty} units`}</dd></div>
+          <div><dt className="text-xs font-medium text-muted-foreground">Damaged or wasted</dt><dd className="mt-1">{batch.status === "COMPLETED" ? `${batch.wasteQty} units` : "-"}</dd></div>
         </dl>
         {batch.completedAt && <p className="mt-4 text-sm text-muted-foreground">Finalised on {fmtDateTime(batch.completedAt)}.</p>}
       </Section>
+
+      {batch.status === "IN_PROGRESS" && canRecord && (
+        <Section title="Record output and finalise" description="Enter what was actually produced, what was damaged or wasted, and the ingredients used. Stock is updated when the batch is finalised.">
+          <ActionForm action={completeBatch} submitLabel="Finalise batch">
+            <input type="hidden" name="batchId" value={batch.id} />
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <FormField name="actualQty" label="Actual quantity produced (good units)"><Input id="actualQty" name="actualQty" type="number" min="0" step="1" defaultValue={batch.plannedQty} /></FormField>
+              <FormField name="wasteQty" label="Damaged or wasted (units)"><Input id="wasteQty" name="wasteQty" type="number" min="0" step="1" defaultValue={0} /></FormField>
+            </div>
+            <p className="text-sm font-medium">Ingredients used</p>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {requirements.map((r) => (
+                <FormField key={r.ingredientId} name={`usage_${r.ingredientId}`} label={`${r.name} (${r.unit})`} hint={`Available: ${qty(r.available)} ${r.unit}`}>
+                  <Input id={`usage_${r.ingredientId}`} name={`usage_${r.ingredientId}`} type="number" min="0" step="0.001" defaultValue={r.required} />
+                </FormField>
+              ))}
+            </div>
+          </ActionForm>
+        </Section>
+      )}
 
       {open && (
         <Section title="Estimated ingredient needs" description={`From the recipe, scaled to ${batch.plannedQty} units, compared with usable (not expired) stock.`}>
@@ -67,26 +87,6 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
               </TableBody>
             </Table>
           </div>
-        </Section>
-      )}
-
-      {batch.status === "IN_PROGRESS" && canRecord && (
-        <Section title="Record output and finalise" description="Enter what was actually produced, what was damaged or wasted, and the ingredients used. Stock is updated when the batch is finalised.">
-          <ActionForm action={completeBatch} submitLabel="Finalise batch">
-            <input type="hidden" name="batchId" value={batch.id} />
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <FormField name="actualQty" label="Actual quantity produced (good units)"><Input id="actualQty" name="actualQty" type="number" min="0" step="1" defaultValue={batch.plannedQty} /></FormField>
-              <FormField name="wasteQty" label="Damaged or wasted (units)"><Input id="wasteQty" name="wasteQty" type="number" min="0" step="1" defaultValue={0} /></FormField>
-            </div>
-            <p className="text-sm font-medium">Ingredients used</p>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {requirements.map((r) => (
-                <FormField key={r.ingredientId} name={`usage_${r.ingredientId}`} label={`${r.name} (${r.unit})`} hint={`Available: ${qty(r.available)} ${r.unit}`}>
-                  <Input id={`usage_${r.ingredientId}`} name={`usage_${r.ingredientId}`} type="number" min="0" step="0.001" defaultValue={r.required} />
-                </FormField>
-              ))}
-            </div>
-          </ActionForm>
         </Section>
       )}
 
