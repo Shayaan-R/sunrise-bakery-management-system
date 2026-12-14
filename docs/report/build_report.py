@@ -18,6 +18,15 @@ ROOT = Path(__file__).parent.parent.parent
 DIAGRAMS, SHOTS = ROOT / "docs/diagrams", ROOT / "docs/screenshots"
 doc = Document(ROOT / "docs/brief/Group_Report_Template.docx")
 body = list(doc.element.body)
+# Test results, read once so every chapter quotes the same numbers.
+rules = json.loads((ROOT / "tests/test_results.json").read_text())
+unit = [(a["title"], a["status"]) for f in rules["testResults"] for a in f["assertionResults"]]
+ui = json.loads((ROOT / "tests/ui_results.json").read_text())
+passed = sum(1 for _, s in unit if s == "passed")
+ui_actual = {u["id"]: u["actual"] for u in ui}
+pages_opened = ui_actual["UI-04"].split(" page loads")[0]
+refused = ui_actual["UI-05"].split(" refused")[0]
+SRC = [f for f in (ROOT / "src").rglob("*") if f.suffix in (".ts", ".tsx") and "components" + "/ui" not in f.as_posix()]
 tables = doc.tables
 counter = {"Figure": 0, "Table": 0}
 
@@ -238,7 +247,7 @@ fill(3, [
     ["Usability", "Clear navigation, status labels and helpful error messages", "Walk-through of every screen as every role (UI-03, UI-04); messages checked word for word in the tests. Peer walk-through on 20 November 2026: each member used a module they had not built, as the role that uses it."],
     ["Maintainability", "Appropriate classes and modules", "Code review against the structure in Section 5.2: seven service classes, one actions module, shared form components; lint and type-check pass with no warnings."],
     ["Reliability", "Preserve stock and order history; avoid partial updates", "Failure tests TC-15 and TC-22 (nothing saved when one step fails); TC-20 (order history kept); TC-28 (balances match history)."],
-    ["Performance", "Responsive search and filtering", "Searchable and filterable columns are indexed; lists are paged 20 rows at a time; all 64 page loads in UI-04 completed without delay on about 7,000 stock movements."],
+    ["Performance", "Responsive search and filtering", "Searchable and filterable columns are indexed; lists are paged 20 rows at a time; all " + pages_opened + " page loads in UI-04 completed without delay on about 7,000 stock movements."],
     ["Auditability", "Record important adjustments, cancellations and price changes with user and timestamp", "Audit-log tests TC-09, TC-13, TC-21, TC-26."],
 ])
 body[41].addprevious(para("The case study gives fourteen business rules. All of them are enforced on the server, inside the service classes, so they apply whichever screen is used. The first five below are the rules highlighted in the template; the rest complete the list, followed by the constraints that come from the non-functional requirements.")._element)
@@ -361,7 +370,7 @@ section(74, [
     "Further screenshots, including the remaining reports, the administration screens and the customer area, are in Appendix D.",
 ])
 section(76, [
-    "Authentication. Users sign in with a username and password. Passwords are stored only as bcrypt hashes with a random salt, as recommended by the OWASP Password Storage Cheat Sheet (OWASP, 2023), so a copy of the database does not reveal them. The same message is shown for an unknown username and a wrong password. A session is a signed, HTTP-only cookie that expires after eight hours; it cannot be read by scripts in the page or altered without the server's secret.",
+    "Authentication. Users sign in with a username and password. Passwords are stored only as bcrypt hashes with a random salt, as recommended by the OWASP Password Storage Cheat Sheet (OWASP, 2023), so a copy of the database does not reveal them. The same message is shown for an unknown username and a wrong password. Every user, staff or customer, can change their own password after entering the current one, so nobody else needs to know it; the Administrator can correct a customer's details and reset a customer's password. A session is a signed, HTTP-only cookie that expires after eight hours; it cannot be read by scripts in the page or altered without the server's secret.",
     "Authorisation. Access is role-based. One table in the code lists which roles hold each permission (Section 1.5). It is checked three times: the sidebar hides pages, each page refuses a role that may not view it, and each service method refuses a role that may not perform the action. The third check is the one that matters for security, because it still applies if a request is sent directly to the server. This addresses broken access control, the first item in the OWASP Top 10 (OWASP, 2021). Deactivated accounts are refused at the next request.",
     "Privacy and data minimisation. The system stores only the personal data it needs: a staff member's name and username, and a customer's name and phone number, with an optional email address. No payment card details are stored because no payments are processed. A customer can see only their own orders. Staff see customer details only on the order screens their role can open. These choices follow the data-minimisation and purpose-limitation principles found in data-protection law such as the UK General Data Protection Regulation (Information Commissioner's Office, 2023). If the system were put into use, the bakery would be responsible for telling customers how their data is used and for removing it on request.",
     "Audit trail. Price changes, stock adjustments, order cancellations, order status changes, user account changes and settings changes are recorded with the user and the time. Audit entries and stock movements cannot be edited or deleted through the system.",
@@ -394,7 +403,7 @@ fill(8, [
     ["Authentication and roles", "Sign-in and registration; hashed passwords; signed session cookie; permission matrix; user accounts; settings; audit log", "AdminService; lib/auth.ts; middleware.ts; app/login, app/register, app/(staff)/admin/page.tsx", "Shayaan Rasheed"],
 ])
 after_table(81, [
-    "Code organisation. The project is deliberately small: 33 source files outside the generated shadcn/ui components. src/services holds the seven service classes. src/app/actions.ts holds every server action; each is a few lines that pass the form to a service. src/components holds three files: the sidebar, the shared form components (form, side panel, field, line-item list) and the shared layout components (page header, tabs, filter row, status badge, pager). src/lib holds the database client, authentication and the role matrix, and formatting helpers. Each screen is one page file.",
+    f"Code organisation. The project is deliberately small: {len(SRC)} source files outside the generated shadcn/ui components. src/services holds the seven service classes. src/app/actions.ts holds every server action; each is a few lines that pass the form to a service. src/components holds three files: the sidebar, the shared form components (form, side panel, field, line-item list) and the shared layout components (page header, tabs, filter row, status badge, pager). src/lib holds the database client, authentication and the role matrix, and formatting helpers. Each screen is one page file.",
     "A typical change, recording a counter sale, shows how the layers work together. The form component sends the chosen products, quantities and payment method to the recordSale action. The action finds the signed-in user and calls SalesService.recordSale. The service checks the 'sales.record' permission, validates the input with Zod, and opens a transaction in which it reads the current prices, saves the sale and its items, and calls ProductService.changeStock for each product. changeStock refuses to go below zero, in which case the whole transaction is rolled back and the form shows which product is short.",
 ])
 section(84, [
@@ -415,13 +424,6 @@ section(86, [
 ])
 
 # ---------------------------------------------------------------- Chapter 6
-rules = json.loads((ROOT / "tests/test_results.json").read_text())
-unit = [(a["title"], a["status"]) for f in rules["testResults"] for a in f["assertionResults"]]
-ui = json.loads((ROOT / "tests/ui_results.json").read_text())
-passed = sum(1 for _, s in unit if s == "passed")
-ui_actual = {u["id"]: u["actual"] for u in ui}
-pages_opened = ui_actual["UI-04"].split(" page loads")[0]
-refused = ui_actual["UI-05"].split(" refused")[0]
 section(89, [
     "Testing was planned from the requirements: every business rule and non-functional requirement in Chapter 2 has at least one test, and the six scenarios in the template are the first six test cases.",
     *bullets([
@@ -469,7 +471,7 @@ fill(10, [
     ["NFR-04 Usability", "Yes", "Role-based sidebar, tabs, status badges, specific messages (Section 4.6); UI-03, UI-04", "Not evaluated with real bakery staff"],
     ["NFR-05 Maintainability", "Yes", "Seven service classes, one actions module, shared components (Section 5.2); lint and type-check clean", "None"],
     ["NFR-06 Reliability", "Yes", "Stock movement and order history kept; nothing deleted; TC-15, TC-20, TC-22, TC-28", "Database backup is an operational task (Section 4.7)"],
-    ["NFR-07 Performance", "Yes", "Indexed search columns; paged lists; 64 page loads without delay on the sample data", "Not load-tested with many simultaneous users"],
+    ["NFR-07 Performance", "Yes", f"Indexed search columns; paged lists; {pages_opened} page loads without delay on the sample data", "Not load-tested with many simultaneous users"],
     ["NFR-08 Auditability", "Yes", "Audit log screen (Appendix D); TC-09, TC-13, TC-21, TC-26", "None"],
 ], size=8)
 
@@ -490,7 +492,7 @@ section(104, [
     "Professional conduct and legal issues. The group worked to the BCS Code of Conduct principles of acting in the public interest and with professional competence and integrity (BCS, 2022): the system does only what was specified, test results are reported as they were observed, known limitations are stated, and third-party work is acknowledged. Customer and staff data is limited to what is needed and protected by access control (Section 4.7). Open-source libraries are used within their licences.",
 ])
 section(106, [
-    "SBMS replaces Sunrise Bakery's paper forms and spreadsheets with one web application covering the product catalogue, ingredients and suppliers, production planning and batch recording, customer and special orders, counter sales, and the manager dashboard and reports, for six types of user. Every business rule in the case study is enforced on the server, every stock and order change is transactional and recorded, and the system was verified by 28 automated business-rule tests and 12 browser checks, all of which pass.",
+    "SBMS replaces Sunrise Bakery's paper forms and spreadsheets with one web application covering the product catalogue, ingredients and suppliers, production planning and batch recording, customer and special orders, counter sales, and the manager dashboard and reports, for six types of user. Every business rule in the case study is enforced on the server, every stock and order change is transactional and recorded, and the system was verified by " + f"{len(unit)} automated business-rule tests and {len(ui)} browser checks, all of which pass.",
     "Key limitations. The system was tested with sample data on a local server and has not been used by real staff. Finished products are tracked as one quantity per product, without product batches or expiry dates. Reports are viewed on screen and cannot be exported. There is no account lock-out after repeated failed sign-ins and no automated backup.",
     "Future work, in order of value to the bakery:",
     *bullets([
@@ -498,7 +500,7 @@ section(106, [
         "Suggest purchase quantities automatically from reorder levels and recent usage.",
         "Track finished products by production batch so that day-old stock can be identified and written off.",
         "Record allergens against ingredients and show them on products and special orders.",
-        "Export reports to spreadsheet or PDF, and add account lock-out and password-change screens.",
+        "Export reports to spreadsheet or PDF, and add an account lock-out after repeated failed sign-ins.",
         "Notify customers by text message or email when an order is ready for collection.",
     ]),
 ])
