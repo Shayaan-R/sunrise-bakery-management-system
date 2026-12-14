@@ -6,8 +6,9 @@ import { requireUser, can } from "@/lib/auth";
 import { STATUS_LABELS, dayRange, fmtDate, fmtDateTime, isoDate, qty, today } from "@/lib/utils";
 import { InventoryService } from "@/services/InventoryService";
 import { adjustStock, receiveDelivery, saveIngredient, saveSupplier } from "@/app/actions";
-import { Choice, ActionButton, FormField, FormSheet, LineItems } from "@/components/forms";
-import { EmptyRow, FilterBar, FilterField, PAGE_SIZE, PageHeader, Pager, Section, StatusBadge, TabLinks } from "@/components/layout";
+import { Choice, ActionButton, FormField, FormSheet, LineItems, DatePicker } from "@/components/forms";
+import { EmptyRow, FilterBar, FilterField, PAGE_SIZE, PageHeader, Pager, Section, SortHead, StatusBadge, TabLinks } from "@/components/layout";
+import { readSort, sortRows, type SortDir } from "@/lib/sort";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -62,7 +63,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
 
       <TabLinks base="/inventory" current={tab} tabs={TABS} />
       {tab === "ingredients" && <Ingredients sp={sp} suppliers={activeSuppliers} canManage={can(user.role, "ingredients.manage")} canAdjust={can(user.role, "stock.adjust")} />}
-      {tab === "suppliers" && <Suppliers canManage={can(user.role, "suppliers.manage")} />}
+      {tab === "suppliers" && <Suppliers sp={sp} canManage={can(user.role, "suppliers.manage")} />}
       {tab === "deliveries" && <Deliveries sp={sp} suppliers={suppliers} />}
       {tab === "batches" && <Batches sp={sp} nearExpiryDays={alerts.nearExpiryDays} canAdjust={can(user.role, "stock.adjust")} />}
       {tab === "movements" && <Movements sp={sp} />}
@@ -95,7 +96,12 @@ async function Ingredients({ sp, suppliers, canManage, canAdjust }: { sp: Params
     include: { supplier: true },
     orderBy: { name: "asc" },
   });
-  const rows = all.map((i) => ({ ...i, low: Number(i.currentQty) <= Number(i.reorderLevel) })).filter((i) => (sp.status === "LOW" ? i.low : sp.status === "OK" ? !i.low : true));
+  const t = { base: "/inventory", params: sp, sort: readSort(sp, ["code", "name", "qty", "reorder", "supplier", "status"], { key: "name", dir: "asc" }) };
+  const rows = sortRows(
+    all.map((i) => ({ ...i, low: Number(i.currentQty) <= Number(i.reorderLevel) })).filter((i) => (sp.status === "LOW" ? i.low : sp.status === "OK" ? !i.low : true)),
+    t.sort,
+    { code: (i) => i.code, name: (i) => i.name, qty: (i) => i.currentQty, reorder: (i) => i.reorderLevel, supplier: (i) => i.supplier?.name, status: (i) => i.low },
+  );
   return (
     <Section
       title="Ingredients"
@@ -116,20 +122,19 @@ async function Ingredients({ sp, suppliers, canManage, canAdjust }: { sp: Params
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Code</TableHead><TableHead>Name</TableHead><TableHead className="text-right">Current quantity</TableHead>
-              <TableHead className="text-right">Reorder level</TableHead><TableHead>Unit</TableHead><TableHead>Supplier</TableHead><TableHead>Stock status</TableHead><TableHead />
+              <SortHead table={t} column="code" label="Code" /><SortHead table={t} column="name" label="Name" /><SortHead table={t} column="qty" label="Current quantity" align="right" first="desc" />
+              <SortHead table={t} column="reorder" label="Reorder level" align="right" first="desc" /><SortHead table={t} column="supplier" label="Supplier" /><SortHead table={t} column="status" label="Stock status" first="desc" /><TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.length === 0 && <EmptyRow columns={8} text="No ingredients match these filters." />}
+            {rows.length === 0 && <EmptyRow columns={7} text="No ingredients match these filters." />}
             {rows.map((i) => (
               <TableRow key={i.id}>
                 <TableCell className="font-medium">{i.code}</TableCell>
                 <TableCell>{i.name}</TableCell>
-                <TableCell className="text-right">{qty(i.currentQty)}</TableCell>
-                <TableCell className="text-right">{qty(i.reorderLevel)}</TableCell>
-                <TableCell>{i.unit}</TableCell>
-                <TableCell>{i.supplier?.name ?? "-"}</TableCell>
+                <TableCell className="text-right">{qty(i.currentQty)} {i.unit}</TableCell>
+                <TableCell className="text-right">{qty(i.reorderLevel)} {i.unit}</TableCell>
+                <TableCell className="max-w-44 whitespace-normal">{i.supplier?.name ?? "-"}</TableCell>
                 <TableCell><StatusBadge status={i.low ? "LOW" : "In stock"} /></TableCell>
                 <TableCell>
                   <div className="flex justify-end gap-2">
@@ -159,8 +164,13 @@ async function Ingredients({ sp, suppliers, canManage, canAdjust }: { sp: Params
   );
 }
 
-async function Suppliers({ canManage }: { canManage: boolean }) {
-  const suppliers = await prisma.supplier.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { deliveries: true } } } });
+async function Suppliers({ sp, canManage }: { sp: Params; canManage: boolean }) {
+  const t = { base: "/inventory", params: sp, sort: readSort(sp, ["name", "contact", "email", "address", "deliveries", "status"], { key: "name", dir: "asc" }) };
+  const suppliers = sortRows(
+    await prisma.supplier.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { deliveries: true } } } }),
+    t.sort,
+    { name: (s) => s.name, contact: (s) => s.contactPerson, email: (s) => s.email, address: (s) => s.address, deliveries: (s) => s._count.deliveries, status: (s) => s.isActive },
+  );
   const fields = (s?: (typeof suppliers)[number]) => (
     <>
       {s && <input type="hidden" name="id" value={s.id} />}
@@ -179,19 +189,18 @@ async function Suppliers({ canManage }: { canManage: boolean }) {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Name</TableHead><TableHead>Contact person</TableHead><TableHead>Phone</TableHead><TableHead>Email</TableHead>
-            <TableHead>Address</TableHead><TableHead className="text-right">Deliveries</TableHead><TableHead>Status</TableHead>{canManage && <TableHead />}
+            <SortHead table={t} column="name" label="Name" /><SortHead table={t} column="contact" label="Contact person and phone" /><SortHead table={t} column="email" label="Email" />
+            <SortHead table={t} column="address" label="Address" /><SortHead table={t} column="deliveries" label="Deliveries" align="right" first="desc" /><SortHead table={t} column="status" label="Status" first="desc" />{canManage && <TableHead />}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {suppliers.length === 0 && <EmptyRow columns={8} text="No suppliers have been registered yet." />}
+          {suppliers.length === 0 && <EmptyRow columns={canManage ? 7 : 6} text="No suppliers have been registered yet." />}
           {suppliers.map((s) => (
             <TableRow key={s.id}>
-              <TableCell className="font-medium">{s.name}</TableCell>
-              <TableCell>{s.contactPerson ?? "-"}</TableCell>
-              <TableCell>{s.phone}</TableCell>
-              <TableCell>{s.email ?? "-"}</TableCell>
-              <TableCell>{s.address ?? "-"}</TableCell>
+              <TableCell className="max-w-44 font-medium whitespace-normal">{s.name}</TableCell>
+              <TableCell>{s.contactPerson ?? "-"}<p className="text-xs text-muted-foreground">{s.phone}</p></TableCell>
+              <TableCell className="max-w-52 break-words whitespace-normal">{s.email ?? "-"}</TableCell>
+              <TableCell className="max-w-52 whitespace-normal">{s.address ?? "-"}</TableCell>
               <TableCell className="text-right">{s._count.deliveries}</TableCell>
               <TableCell><StatusBadge status={s.isActive ? "ACTIVE" : "Inactive"} /></TableCell>
               {canManage && (
@@ -214,7 +223,7 @@ function DeliverySheet({ suppliers, ingredients }: { suppliers: SupplierOption[]
       <FormField name="supplierId" label="Supplier">
         <Choice id="supplierId" name="supplierId" defaultValue="" className="w-full" placeholder="Choose a supplier" options={suppliers.map((s) => ({ value: s.id, label: s.name }))} />
       </FormField>
-      <FormField name="deliveryDate" label="Delivery date"><Input id="deliveryDate" name="deliveryDate" type="date" max={isoDate(today())} defaultValue={isoDate(today())} className="w-fit" /></FormField>
+      <FormField name="deliveryDate" label="Delivery date"><DatePicker id="deliveryDate" name="deliveryDate" max={isoDate(today())} defaultValue={isoDate(today())} className="w-44" /></FormField>
       <div className="flex flex-col gap-1.5">
         <p className="text-sm font-medium">Ingredients received</p>
         <LineItems
@@ -231,7 +240,15 @@ function DeliverySheet({ suppliers, ingredients }: { suppliers: SupplierOption[]
   );
 }
 
+const DELIVERY_ORDER: Record<string, (d: SortDir) => object> = {
+  reference: (d) => ({ reference: d }),
+  date: (d) => ({ deliveryDate: d }),
+  supplier: (d) => ({ supplier: { name: d } }),
+  by: (d) => ({ receivedBy: { fullName: d } }),
+};
+
 async function Deliveries({ sp, suppliers }: { sp: Params; suppliers: SupplierOption[] }) {
+  const t = { base: "/inventory", params: sp, sort: readSort(sp, Object.keys(DELIVERY_ORDER), { key: "date", dir: "desc" }) };
   const page = Math.max(1, Number(sp.page) || 1);
   const where = {
     ...(Number(sp.supplier) ? { supplierId: Number(sp.supplier) } : {}),
@@ -240,7 +257,7 @@ async function Deliveries({ sp, suppliers }: { sp: Params; suppliers: SupplierOp
   const [deliveries, total] = await Promise.all([
     prisma.ingredientDelivery.findMany({
       where, include: { supplier: true, receivedBy: true, batches: { include: { ingredient: true } } },
-      orderBy: [{ deliveryDate: "desc" }, { id: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+      orderBy: [DELIVERY_ORDER[t.sort.key](t.sort.dir), { id: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
     }),
     prisma.ingredientDelivery.count({ where }),
   ]);
@@ -254,12 +271,12 @@ async function Deliveries({ sp, suppliers }: { sp: Params; suppliers: SupplierOp
           <FilterField label="Supplier">
             <Choice name="supplier" defaultValue={sp.supplier ?? ""} className="w-44" emptyLabel="All suppliers" options={suppliers.map((s) => ({ value: s.id, label: s.name }))} />
           </FilterField>
-          <FilterField label="From"><Input type="date" name="from" defaultValue={sp.from} className="w-40" /></FilterField>
-          <FilterField label="To"><Input type="date" name="to" defaultValue={sp.to} className="w-40" /></FilterField>
+          <FilterField label="From"><DatePicker name="from" defaultValue={sp.from} clearable placeholder="Any date" className="w-40" /></FilterField>
+          <FilterField label="To"><DatePicker name="to" defaultValue={sp.to} clearable placeholder="Any date" className="w-40" /></FilterField>
         </FilterBar>
         <Table>
           <TableHeader>
-            <TableRow><TableHead>Reference</TableHead><TableHead>Delivery date</TableHead><TableHead>Supplier</TableHead><TableHead>Ingredients received (batch, expiry)</TableHead><TableHead>Received by</TableHead></TableRow>
+            <TableRow><SortHead table={t} column="reference" label="Reference" /><SortHead table={t} column="date" label="Delivery date" first="desc" /><SortHead table={t} column="supplier" label="Supplier" /><TableHead>Ingredients received (batch, expiry)</TableHead><SortHead table={t} column="by" label="Received by" /></TableRow>
           </TableHeader>
           <TableBody>
             {deliveries.length === 0 && <EmptyRow columns={5} text="No deliveries match these filters." />}
@@ -293,6 +310,11 @@ async function Batches({ sp, nearExpiryDays, canAdjust }: { sp: Params; nearExpi
     .map((b) => ({ ...b, state: InventoryService.expiryState(b.expiryDate, nearExpiryDays) }))
     .filter((b) => (sp.status ? b.state === sp.status : true))
     .sort((a, b) => (a.expiryDate?.getTime() ?? Infinity) - (b.expiryDate?.getTime() ?? Infinity));
+  const t = { base: "/inventory", params: sp, sort: readSort(sp, ["ingredient", "batch", "delivery", "received", "remaining", "expiry"], { key: "expiry", dir: "asc" }) };
+  const sorted = sortRows(rows, t.sort, {
+    ingredient: (b) => b.ingredient.name, batch: (b) => b.batchNumber, delivery: (b) => b.delivery?.deliveryDate,
+    received: (b) => b.quantityReceived, remaining: (b) => b.quantityRemaining, expiry: (b) => b.expiryDate,
+  });
   return (
     <Section title="Ingredient batches and expiry dates" description={`Batches are used earliest expiry first. A batch is near expiry when it expires within ${nearExpiryDays} day(s).`}>
       <div className="flex flex-col gap-4">
@@ -308,13 +330,13 @@ async function Batches({ sp, nearExpiryDays, canAdjust }: { sp: Params; nearExpi
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Ingredient</TableHead><TableHead>Batch number</TableHead><TableHead>Delivery</TableHead><TableHead className="text-right">Received</TableHead>
-              <TableHead className="text-right">Remaining</TableHead><TableHead>Expiry date</TableHead><TableHead>Expiry status</TableHead>{canAdjust && <TableHead />}
+              <SortHead table={t} column="ingredient" label="Ingredient" /><SortHead table={t} column="batch" label="Batch number" /><SortHead table={t} column="delivery" label="Delivery" first="desc" /><SortHead table={t} column="received" label="Received" align="right" first="desc" />
+              <SortHead table={t} column="remaining" label="Remaining" align="right" first="desc" /><SortHead table={t} column="expiry" label="Expiry date" /><TableHead>Expiry status</TableHead>{canAdjust && <TableHead />}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.length === 0 && <EmptyRow columns={8} text="No batches match these filters." />}
-            {rows.map((b) => (
+            {sorted.length === 0 && <EmptyRow columns={8} text="No batches match these filters." />}
+            {sorted.map((b) => (
               <TableRow key={b.id}>
                 <TableCell className="font-medium">{b.ingredient.name}</TableCell>
                 <TableCell>{b.batchNumber}</TableCell>
@@ -339,7 +361,16 @@ async function Batches({ sp, nearExpiryDays, canAdjust }: { sp: Params; nearExpi
   );
 }
 
+const MOVEMENT_ORDER: Record<string, (d: SortDir) => object> = {
+  date: (d) => ({ createdAt: d }),
+  type: (d) => ({ type: d }),
+  quantity: (d) => ({ quantity: d }),
+  balance: (d) => ({ balanceAfter: d }),
+  user: (d) => ({ user: { fullName: d } }),
+};
+
 async function Movements({ sp }: { sp: Params }) {
+  const t = { base: "/inventory", params: sp, sort: readSort(sp, Object.keys(MOVEMENT_ORDER), { key: "date", dir: "desc" }) };
   const ingredients = await prisma.ingredient.findMany({ orderBy: { name: "asc" } });
   const types: MovementType[] = ["DELIVERY", "PRODUCTION_USE", "PRODUCTION_OUTPUT", "SALE", "ORDER", "ORDER_RETURN", "WASTE", "ADJUSTMENT"];
   const page = Math.max(1, Number(sp.page) || 1);
@@ -349,7 +380,7 @@ async function Movements({ sp }: { sp: Params }) {
     ...(sp.from && sp.to ? { createdAt: dayRange(sp.from, sp.to) } : {}),
   };
   const [rows, total] = await Promise.all([
-    prisma.stockMovement.findMany({ where, include: { ingredient: true, product: true, user: true }, orderBy: { id: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
+    prisma.stockMovement.findMany({ where, include: { ingredient: true, product: true, user: true }, orderBy: [MOVEMENT_ORDER[t.sort.key](t.sort.dir), { id: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
     prisma.stockMovement.count({ where }),
   ]);
   return (
@@ -362,28 +393,27 @@ async function Movements({ sp }: { sp: Params }) {
           <FilterField label="Movement type">
             <Choice name="type" defaultValue={sp.type ?? ""} className="w-44" emptyLabel="All types" options={types.map((t) => ({ value: t, label: STATUS_LABELS[t] }))} />
           </FilterField>
-          <FilterField label="From"><Input type="date" name="from" defaultValue={sp.from} className="w-40" /></FilterField>
-          <FilterField label="To"><Input type="date" name="to" defaultValue={sp.to} className="w-40" /></FilterField>
+          <FilterField label="From"><DatePicker name="from" defaultValue={sp.from} clearable placeholder="Any date" className="w-40" /></FilterField>
+          <FilterField label="To"><DatePicker name="to" defaultValue={sp.to} clearable placeholder="Any date" className="w-40" /></FilterField>
         </FilterBar>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Date and time</TableHead><TableHead>Item</TableHead><TableHead>Type</TableHead><TableHead className="text-right">Quantity</TableHead>
-              <TableHead className="text-right">Balance after</TableHead><TableHead>Reference</TableHead><TableHead>Reason</TableHead><TableHead>User</TableHead>
+              <SortHead table={t} column="date" label="Date and reference" first="desc" /><TableHead>Item</TableHead><SortHead table={t} column="type" label="Type" /><SortHead table={t} column="quantity" label="Quantity" align="right" first="desc" />
+              <SortHead table={t} column="balance" label="Balance after" align="right" first="desc" /><TableHead>Reason</TableHead><SortHead table={t} column="user" label="User" />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.length === 0 && <EmptyRow columns={8} text="No stock movements match these filters." />}
+            {rows.length === 0 && <EmptyRow columns={7} text="No stock movements match these filters." />}
             {rows.map((m) => {
               const unit = m.ingredient?.unit ?? "units";
               return (
                 <TableRow key={m.id}>
-                  <TableCell>{fmtDateTime(m.createdAt)}</TableCell>
-                  <TableCell className="font-medium">{m.ingredient?.name ?? m.product?.name}</TableCell>
+                  <TableCell>{fmtDateTime(m.createdAt)}<p className="text-xs text-muted-foreground">{m.reference}</p></TableCell>
+                  <TableCell className="max-w-44 font-medium whitespace-normal">{m.ingredient?.name ?? m.product?.name}</TableCell>
                   <TableCell>{STATUS_LABELS[m.type]}</TableCell>
                   <TableCell className="text-right">{Number(m.quantity) > 0 ? "+" : ""}{qty(m.quantity)} {unit}</TableCell>
                   <TableCell className="text-right">{qty(m.balanceAfter)} {unit}</TableCell>
-                  <TableCell>{m.reference}</TableCell>
                   <TableCell className="max-w-56 whitespace-normal">{m.reason ?? "-"}</TableCell>
                   <TableCell>{m.user.fullName}</TableCell>
                 </TableRow>

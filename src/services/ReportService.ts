@@ -90,7 +90,7 @@ export class ReportService {
     });
   }
 
-  /** Waste per product from completed batches, and ingredient stock written off as waste. */
+  /** Waste per product from completed batches, finished products written off, and ingredient stock written off. */
   static async wastage(f: ReportFilter) {
     const batches = await ReportService.production({ ...f, status: "COMPLETED" });
     const groups = new Map<number, { code: string; name: string; category: string; batches: number; planned: number; actual: number; waste: number }>();
@@ -107,7 +107,12 @@ export class ReportService {
       include: { ingredient: true, user: true },
       orderBy: { createdAt: "desc" },
     });
-    return { products: [...groups.values()].sort((a, b) => b.waste - a.waste), ingredientWaste };
+    const productWriteOffs = await prisma.stockMovement.findMany({
+      where: { type: "WASTE", productId: { not: null }, createdAt: dayRange(f.from, f.to), ...(f.categoryId ? { product: { categoryId: f.categoryId } } : {}) },
+      include: { product: { include: { category: true } }, user: true },
+      orderBy: { createdAt: "desc" },
+    });
+    return { products: [...groups.values()].sort((a, b) => b.waste - a.waste), productWriteOffs, ingredientWaste };
   }
 
   static async deliveries(f: ReportFilter) {

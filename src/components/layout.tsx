@@ -4,13 +4,14 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Croissant } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUpDown, Croissant } from "lucide-react";
 import { cn, STATUS_LABELS } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TableCell, TableRow } from "@/components/ui/table";
+import { TableCell, TableHead, TableRow } from "@/components/ui/table";
+import type { Sort, SortDir } from "@/lib/sort";
 
 export function PageHeader({ title, description, children }: { title: string; description: string; children?: ReactNode }) {
   return (
@@ -24,13 +25,13 @@ export function PageHeader({ title, description, children }: { title: string; de
   );
 }
 
-/** Tabs that are links, so the open tab is part of the address and works with the browser's back button. */
+/** Page tabs as links, so the open tab is in the address and works with Back. On a narrow screen they scroll sideways without a scrollbar. */
 export function TabLinks({ base, current, tabs }: { base: string; current: string; tabs: { value: string; label: string }[] }) {
   return (
     <Tabs value={current} className="-mt-2">
-      <TabsList variant="line" className="h-10 w-full justify-start gap-5 overflow-x-auto rounded-none border-b p-0">
+      <TabsList variant="line" className="h-10 w-full justify-start gap-5 overflow-x-auto overflow-y-hidden rounded-none border-b p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map((t) => (
-          <TabsTrigger key={t.value} value={t.value} asChild className="flex-none px-0.5 after:bg-primary data-active:text-primary">
+          <TabsTrigger key={t.value} value={t.value} asChild className="h-full flex-none px-0.5 group-data-horizontal/tabs:after:bottom-0 after:bg-primary data-active:text-primary">
             <Link href={`${base}?tab=${t.value}`}>{t.label}</Link>
           </TabsTrigger>
         ))}
@@ -40,7 +41,7 @@ export function TabLinks({ base, current, tabs }: { base: string; current: strin
 }
 
 // The filter row and product photo are browser components, kept with the forms.
-export { Choice, FilterBar, ProductImage } from "@/components/forms";
+export { Choice, DatePicker, FilterBar, ProductImage } from "@/components/forms";
 
 /** A label above one filter control. Selects are 11rem wide, dates 10rem and search boxes 16rem in every filter row. */
 export function FilterField({ label, children }: { label: string; children: ReactNode }) {
@@ -58,9 +59,9 @@ const TONES: Record<string, string> = {
   new: "border-border bg-card text-foreground",
 };
 const TONE_OF: Record<string, keyof typeof TONES> = {
-  CANCELLED: "problem", EXPIRED: "problem", "Out of stock": "problem", Insufficient: "problem",
+  CANCELLED: "problem", EXPIRED: "problem", "Out of stock": "problem", Insufficient: "problem", "Not covered": "problem",
   NEAR: "warning", "Low stock": "warning", LOW: "warning",
-  CONFIRMED: "progress", IN_PREPARATION: "progress", IN_PROGRESS: "progress", ACTIVE: "progress", "In stock": "progress", Sufficient: "progress",
+  CONFIRMED: "progress", IN_PREPARATION: "progress", IN_PROGRESS: "progress", ACTIVE: "progress", "In stock": "progress", Sufficient: "progress", Covered: "progress",
   READY_FOR_COLLECTION: "ready", Prepared: "progress",
   COMPLETED: "done", COLLECTED: "done", Inactive: "done", OK: "done", NONE: "done",
 };
@@ -91,6 +92,42 @@ export function Pager({ base, params, page, total }: { base: string; params: Rec
         {page < pages && <Button variant="outline" size="sm" asChild><Link href={href(page + 1)}>Next</Link></Button>}
       </div>
     </div>
+  );
+}
+
+/** What a sortable header needs to know about its table: the page address, the current query and the current sort. */
+export type SortTable = { base: string; params: Record<string, string | undefined>; sort: Sort };
+
+/**
+ * A column header that sorts the table. The first click sorts by `first` (ascending by default; use "desc" for dates
+ * and amounts, where the newest or largest is usually wanted), the next click reverses it. Paging restarts at page 1.
+ */
+export function SortHead({ table, column, label, first = "asc", align = "left", className }: {
+  table: SortTable; column: string; label: string; first?: SortDir; align?: "left" | "right"; className?: string;
+}) {
+  const active = table.sort.key === column;
+  const next: SortDir = active ? (table.sort.dir === "asc" ? "desc" : "asc") : first;
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(table.params)) if (v && k !== "page" && k !== "sort" && k !== "dir") q.set(k, v);
+  q.set("sort", column);
+  q.set("dir", next);
+  const Icon = !active ? ChevronsUpDown : table.sort.dir === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <TableHead aria-sort={active ? (table.sort.dir === "asc" ? "ascending" : "descending") : undefined} className={cn(align === "right" && "text-right", className)}>
+      <Link
+        href={`${table.base}?${q}`}
+        scroll={false}
+        title={`Sort by ${label.toLowerCase()}`}
+        className={cn(
+          "group/sort -mx-1 inline-flex items-center gap-1 rounded px-1 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+          align === "right" && "flex-row-reverse",
+          active && "text-foreground",
+        )}
+      >
+        {label}
+        <Icon aria-hidden className={cn("size-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground/50 group-hover/sort:text-muted-foreground")} />
+      </Link>
+    </TableHead>
   );
 }
 

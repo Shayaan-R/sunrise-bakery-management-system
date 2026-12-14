@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { can, type Actor } from "@/lib/auth";
-import { addDays, isoDate, today } from "@/lib/utils";
+import { addDays, isoDate, parseDate, today } from "@/lib/utils";
 import { AdminService } from "@/services/AdminService";
 import { ProductService } from "@/services/ProductService";
 import { InventoryService } from "@/services/InventoryService";
@@ -485,5 +485,78 @@ describe("Rules added with the touch-friendly screens", () => {
     expect(await prisma.orderItem.count({ where: { orderId: created.id, prepared: false } })).toBe(0);
     await OrderService.changeStatus(sales, created.id, "READY_FOR_COLLECTION");
     expect([await stockOf(a), await stockOf(b)]).toEqual([4, 3]);
+  });
+
+  test("TC-32 Writing off unsold products takes them out of stock as waste, with a reason, and is audited and reported", async () => {
+    const id = await product(10, 8);
+    const writeOff = { productId: id, quantity: 3, reason: "Unsold at closing" };
+    await expect(ProductService.writeOff(sales, writeOff)).rejects.toThrow("Access denied");
+    await expect(ProductService.writeOff(manager, { ...writeOff, reason: "" })).rejects.toThrow();
+    await expect(ProductService.writeOff(manager, { ...writeOff, quantity: 9 })).rejects.toThrow("9 needed, 8 available");
+    expect(await stockOf(id)).toBe(8);
+
+    const reference = await ProductService.writeOff(manager, writeOff);
+    expect(reference).toMatch(/^WO-\d{8}-\d{4}$/);
+    expect(await stockOf(id)).toBe(5);
+    const movement = await prisma.stockMovement.findFirstOrThrow({ where: { reference } });
+    expect([movement.type, Number(movement.quantity), Number(movement.balanceAfter), movement.reason]).toEqual(["WASTE", -3, 5, "Unsold at closing"]);
+    expect(await prisma.auditLog.count({ where: { action: "STOCK_WRITTEN_OFF", entityId: id } })).toBe(1);
+    const report = await ReportService.wastage({ from: day(0), to: day(0) });
+    expect(report.productWriteOffs.some((m) => m.reference === reference)).toBe(true);
+  });
+
+  test("TC-33 The production plan shows open customer orders due on its date against stock and batches still to be made", async () => {
+    const id = await product(10, 4);
+    const date = day(3);
+    const due = (quantity: number) => OrderService.createOrder(sales, { customerName: "Test Customer", customerPhone: "7000001", collectionAt: `${date}T10:00`, lines: [{ productId: id, quantity }] });
+    await due(6);
+    const cancelled = await due(50);
+    await OrderService.cancel(manager, cancelled.id, "Customer changed their mind");
+    const row = async () => (await ProductionService.demandForDate(parseDate(date))).find((d) => d.productId === id);
+
+    expect(await row()).toMatchObject({ ordered: 6, orders: 1, inStock: 4, toMake: 0, shortfall: 2 });
+    await ProductionService.saveRecipe(manager, { productId: id, name: "Test recipe", standardYield: 10, lines: [{ ingredientId: await ingredient(), quantity: 1 }] });
+    await ProductionService.planBatch(manager, { productId: id, plannedQty: 5, productionDate: date, staffId: baker.id });
+    expect(await row()).toMatchObject({ ordered: 6, toMake: 5, shortfall: 0 });
+  });
+  test("TC-34 Staff and customers change their own password; the current password is checked first", async () => {
+    const asActor = (u: { id: number; role: Actor["role"]; fullName: string }): Actor => ({ id: u.id, role: u.role, name: u.fullName });
+    await AdminService.saveUser(admin, { username: "t.pass", fullName: "Password Tester", role: "SALES", password: "Secret#2026", isActive: "true" });
+    const staff = asActor(await prisma.user.findUniqueOrThrow({ where: { username: "t.pass" } }));
+    await expect(AdminService.changePassword(staff, { currentPassword: "wrong-password", newPassword: "NewSecret#1", confirmPassword: "NewSecret#1" })).rejects.toThrow(/current password is not correct/);
+    await expect(AdminService.changePassword(staff, { currentPassword: "Secret#2026", newPassword: "NewSecret#1", confirmPassword: "Different#1" })).rejects.toThrow(/do not match/);
+    await expect(AdminService.changePassword(staff, { currentPassword: "Secret#2026", newPassword: "short", confirmPassword: "short" })).rejects.toThrow(/at least 8/);
+    await expect(AdminService.changePassword(staff, { currentPassword: "Secret#2026", newPassword: "Secret#2026", confirmPassword: "Secret#2026" })).rejects.toThrow(/different from the current/);
+
+    await AdminService.changePassword(staff, { currentPassword: "Secret#2026", newPassword: "NewSecret#1", confirmPassword: "NewSecret#1" });
+    await expect(AdminService.login({ username: "t.pass", password: "Secret#2026" })).rejects.toThrow(/Incorrect username or password/);
+    expect((await AdminService.login({ username: "t.pass", password: "NewSecret#1" })).id).toBe(staff.id);
+    expect(await prisma.auditLog.count({ where: { action: "PASSWORD_CHANGED", entityId: staff.id } })).toBe(1);
+
+    const shopper = await AdminService.registerCustomer({ fullName: "Password Customer", phone: "7333444", username: "t.shopper", password: "Secret#2026" });
+    await AdminService.changePassword(shopper, { currentPassword: "Secret#2026", newPassword: "Shopper#2026", confirmPassword: "Shopper#2026" });
+    expect((await AdminService.login({ username: "t.shopper", password: "Shopper#2026" })).role).toBe("CUSTOMER");
+  });
+
+  test("TC-35 The administrator edits customer accounts, including walk-in customers without an online account", async () => {
+    const shopper = await AdminService.registerCustomer({ fullName: "Edit Customer", phone: "7555666", username: "t.edit", password: "Secret#2026" });
+    const record = await prisma.customer.findUniqueOrThrow({ where: { userId: shopper.id } });
+    const edit = { id: record.id, name: "Edited Customer", phone: "7555667", email: "edited@example.com", username: "t.edited", isActive: "true", password: "" };
+    await expect(AdminService.saveCustomer(manager, edit)).rejects.toThrow("Access denied");
+    await prisma.customer.upsert({ where: { phone: "7999000" }, create: { name: "Walk-in Tester", phone: "7999000" }, update: {} });
+    await expect(AdminService.saveCustomer(admin, { ...edit, phone: "7999000" })).rejects.toThrow(/already has that phone number/);
+    await expect(AdminService.saveCustomer(admin, { ...edit, username: "admin" })).rejects.toThrow(/already taken/);
+
+    await AdminService.saveCustomer(admin, { ...edit, isActive: "false", password: "Reset#2026" });
+    const after = await prisma.customer.findUniqueOrThrow({ where: { id: record.id }, include: { user: true } });
+    expect([after.name, after.phone, after.email, after.user?.username, after.user?.fullName, after.user?.isActive]).toEqual(["Edited Customer", "7555667", "edited@example.com", "t.edited", "Edited Customer", false]);
+    await expect(AdminService.login({ username: "t.edited", password: "Reset#2026" })).rejects.toThrow(/deactivated/);
+    await AdminService.saveCustomer(admin, { ...edit, isActive: "true" });
+    expect((await AdminService.login({ username: "t.edited", password: "Reset#2026" })).id).toBe(shopper.id);
+    expect(await prisma.auditLog.count({ where: { action: "CUSTOMER_UPDATED", entityId: record.id } })).toBe(2);
+
+    const walkIn = await prisma.customer.findUniqueOrThrow({ where: { phone: "7999000" } });
+    await AdminService.saveCustomer(admin, { id: walkIn.id, name: "Walk-in Renamed", phone: "7999000", email: "" });
+    expect((await prisma.customer.findUniqueOrThrow({ where: { id: walkIn.id } })).name).toBe("Walk-in Renamed");
   });
 });

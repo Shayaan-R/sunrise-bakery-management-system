@@ -8,7 +8,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Minus, Plus, Search } from "lucide-react";
+import { CalendarDays, KeyRound, Minus, Plus, Search } from "lucide-react";
+import type { Matcher } from "react-day-picker";
 import { cn, money, type ActionResult } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,12 +18,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 type Action = (fd: FormData) => Promise<ActionResult>;
 type ButtonVariant = "default" | "outline" | "secondary" | "destructive" | "ghost";
 
 const ErrorsContext = createContext<Record<string, string>>({});
+/** Set by FilterBar, so fields that post from a hidden input (dates) can apply the filters when they change. */
+const FilterChangeContext = createContext<(() => void) | null>(null);
 
 /** Calls a server action and reports the result with a notification. */
 function useAction(action: Action, onDone?: () => void) {
@@ -73,14 +78,17 @@ export function ActionForm({ action, submitLabel, onDone, wide = false, children
 }
 
 /** A button that opens a side panel containing an ActionForm. The panel closes when the action succeeds. */
-export function FormSheet({ trigger, title, description, action, submitLabel = "Save", variant = "default", size = "default", children }: {
-  trigger: string; title: string; description?: string; action: Action; submitLabel?: string; variant?: ButtonVariant; size?: "default" | "sm"; children: ReactNode;
+export function FormSheet({ trigger, title, description, action, submitLabel = "Save", variant = "default", size = "default", icon, iconOnly = false, triggerClassName, children }: {
+  trigger: string; title: string; description?: string; action: Action; submitLabel?: string; variant?: ButtonVariant; size?: "default" | "sm" | "icon";
+  icon?: ReactNode; iconOnly?: boolean; triggerClassName?: string; children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant={variant} size={size}>{trigger}</Button>
+        <Button variant={variant} size={size} className={triggerClassName} aria-label={iconOnly ? trigger : undefined} title={iconOnly ? trigger : undefined}>
+          {icon}{!iconOnly && trigger}
+        </Button>
       </SheetTrigger>
       <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-xl">
         <SheetHeader>
@@ -92,6 +100,20 @@ export function FormSheet({ trigger, title, description, action, submitLabel = "
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** "Change password" for the signed-in user (staff and customers). The current password is asked for first. */
+export function PasswordSheet({ action, iconOnly = false, variant = "ghost", triggerClassName }: { action: Action; iconOnly?: boolean; variant?: ButtonVariant; triggerClassName?: string }) {
+  return (
+    <FormSheet
+      trigger="Change password" title="Change your password" description="You stay signed in. Use the new password the next time you sign in."
+      action={action} submitLabel="Change password" variant={variant} size={iconOnly ? "icon" : "default"} icon={<KeyRound />} iconOnly={iconOnly} triggerClassName={triggerClassName}
+    >
+      <FormField name="currentPassword" label="Current password"><Input id="currentPassword" name="currentPassword" type="password" autoComplete="current-password" /></FormField>
+      <FormField name="newPassword" label="New password" hint="At least 8 characters."><Input id="newPassword" name="newPassword" type="password" autoComplete="new-password" /></FormField>
+      <FormField name="confirmPassword" label="Repeat the new password"><Input id="confirmPassword" name="confirmPassword" type="password" autoComplete="new-password" /></FormField>
+    </FormSheet>
   );
 }
 
@@ -143,6 +165,92 @@ export function Choice({ id, name, options, defaultValue, value, onValueChange, 
         </SelectContent>
       </Select>
     </>
+  );
+}
+
+function fromIso(text?: string | null) {
+  if (!text || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return undefined;
+  const [y, m, d] = text.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+const toIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const showDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+
+/**
+ * The one date field of the app (shadcn Calendar in a Popover). Values are "YYYY-MM-DD", posted from a hidden input
+ * like Choice, so it works in every ActionForm and FilterBar. min and max limit the days that can be picked.
+ * clearable adds a Clear button, for optional dates such as filters.
+ */
+export function DatePicker({ id, name, value, defaultValue, onValueChange, min, max, placeholder = "Pick a date", clearable = false, className, ...rest }: {
+  id?: string; name?: string; value?: string; defaultValue?: string | null; onValueChange?: (value: string) => void;
+  min?: string; max?: string; placeholder?: string; clearable?: boolean; className?: string; "aria-label"?: string;
+}) {
+  const [own, setOwn] = useState(defaultValue ?? "");
+  const [open, setOpen] = useState(false);
+  const current = value ?? own;
+  const invalid = !!useContext(ErrorsContext)[name ?? ""];
+  const filterChanged = useContext(FilterChangeContext);
+  const selected = fromIso(current);
+  const earliest = fromIso(min);
+  const latest = fromIso(max);
+  const todayIso = toIso(new Date());
+  const todayAllowed = (!min || todayIso >= min) && (!max || todayIso <= max);
+  const disabled: Matcher[] = [];
+  if (earliest) disabled.push({ before: earliest });
+  if (latest) disabled.push({ after: latest });
+  const set = (next: string) => {
+    if (value === undefined) setOwn(next);
+    onValueChange?.(next);
+    setOpen(false);
+    // Wait for the hidden input to show the new value before the filters read the form.
+    if (filterChanged) setTimeout(filterChanged, 0);
+  };
+  return (
+    <>
+      {name && <input type="hidden" name={name} value={current} />}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button" id={id} variant="outline" aria-label={rest["aria-label"]} aria-invalid={invalid || undefined} data-empty={!selected}
+            className={cn("w-full justify-start gap-2 border-input bg-transparent px-2.5 font-normal data-[empty=true]:text-muted-foreground", className)}
+          >
+            <CalendarDays className="text-muted-foreground" />
+            {selected ? showDate(selected) : placeholder}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-auto gap-0 p-0">
+          <Calendar
+            mode="single" weekStartsOn={1} autoFocus selected={selected} disabled={disabled}
+            defaultMonth={selected ?? (latest && latest < new Date() ? latest : earliest && earliest > new Date() ? earliest : undefined)}
+            onSelect={(d) => d && set(toIso(d))}
+          />
+          {(todayAllowed || (clearable && current)) && (
+            <div className="flex justify-between gap-2 border-t p-2">
+              {todayAllowed ? <Button type="button" variant="ghost" size="sm" onClick={() => set(todayIso)}>Today</Button> : <span />}
+              {clearable && current && <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={() => set("")}>Clear</Button>}
+            </div>
+          )}
+        </PopoverContent>
+      </Popover>
+    </>
+  );
+}
+
+const TIMES = Array.from({ length: 23 }, (_, i) => {
+  const t = `${String(7 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`;
+  return { value: t, label: t };
+});
+
+/** A date and a half-hourly time (07:00 to 18:00), posted together as "YYYY-MM-DDTHH:MM". */
+export function DateTimePicker({ name, min }: { name: string; min?: string }) {
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  return (
+    <div className="flex flex-wrap gap-2">
+      <input type="hidden" name={name} value={date && time ? `${date}T${time}` : ""} />
+      <DatePicker id={name} value={date} onValueChange={setDate} min={min} className="w-44" aria-label="Collection date" />
+      <Choice id={`${name}Time`} value={time} onValueChange={setTime} options={TIMES} placeholder="Time" className="w-28" aria-label="Collection time" />
+    </div>
   );
 }
 
@@ -218,10 +326,12 @@ export function LineItems({ columns, initial, addLabel = "Add line", totalFrom }
       {rows.map((row, i) => (
         <div key={i} className="flex flex-wrap items-end gap-3 rounded-lg bg-muted p-3">
           {columns.map((c) => (
-            <label key={c.key} className={cn("flex flex-col gap-1.5 text-xs font-medium text-muted-foreground", c.type === "select" ? "min-w-40 flex-1" : "w-32")}>
+            <label key={c.key} className={cn("flex flex-col gap-1.5 text-xs font-medium text-muted-foreground", c.type === "select" ? "min-w-40 flex-1" : c.type === "date" ? "w-44" : "w-32")}>
               {c.label}
               {c.type === "select" ? (
                 <Choice className="bg-card" value={row[c.key]} onValueChange={(v) => set(i, c.key, v)} aria-label={`${c.label} ${i + 1}`} options={c.options ?? []} />
+              ) : c.type === "date" ? (
+                <DatePicker className="bg-card" value={row[c.key]} onValueChange={(v) => set(i, c.key, v)} aria-label={`${c.label} ${i + 1}`} />
               ) : (
                 <Input className="bg-card" type={c.type} min={c.type === "number" ? 0 : undefined} step={c.step} value={row[c.key]} onChange={(e) => set(i, c.key, e.target.value)} aria-label={`${c.label} ${i + 1}`} />
               )}
@@ -292,7 +402,7 @@ export function OrderFields({ products, withCustomer, customers = [] }: { produc
 function CollectionField() {
   return (
     <FormField name="collectionAt" label="Collection date and time">
-      <Input id="collectionAt" name="collectionAt" type="datetime-local" className="w-fit" />
+      <DateTimePicker name="collectionAt" min={toIso(new Date())} />
     </FormField>
   );
 }
@@ -547,14 +657,20 @@ export function FilterBar({ clearHref, hidden, children }: { clearHref: string; 
   const pathname = usePathname();
   const current = useSearchParams().toString();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const formRef = useRef<HTMLFormElement>(null);
   const apply = (form: HTMLFormElement) => {
     const params = new URLSearchParams();
     for (const [k, v] of new FormData(form)) if (typeof v === "string" && v !== "") params.set(k, v);
+    // Keep the table's sort when a filter changes; paging starts again from page 1.
+    const kept = new URLSearchParams(current);
+    for (const k of ["sort", "dir"]) if (kept.get(k)) params.set(k, kept.get(k)!);
     router.replace(`${pathname}?${params}`, { scroll: false });
   };
   return (
     // The key resets the fields when the address changes, for example after Clear.
+    <FilterChangeContext.Provider value={() => formRef.current && apply(formRef.current)}>
     <form
+      ref={formRef}
       key={current}
       role="search"
       className="flex flex-wrap items-end gap-3"
@@ -565,7 +681,7 @@ export function FilterBar({ clearHref, hidden, children }: { clearHref: string; 
       }}
       onChange={(e) => {
         const form = e.currentTarget;
-        const typing = e.target instanceof HTMLInputElement && (e.target.type === "text" || e.target.type === "search" || e.target.type === "date");
+        const typing = e.target instanceof HTMLInputElement && (e.target.type === "text" || e.target.type === "search");
         clearTimeout(timer.current);
         timer.current = setTimeout(() => apply(form), typing ? 500 : 0);
       }}
@@ -575,5 +691,6 @@ export function FilterBar({ clearHref, hidden, children }: { clearHref: string; 
       <button type="submit" className="sr-only">Apply filters</button>
       <Button variant="ghost" className="text-muted-foreground" asChild><Link href={clearHref}>Clear filters</Link></Button>
     </form>
+    </FilterChangeContext.Provider>
   );
 }

@@ -5,8 +5,9 @@ import { requireUser, can } from "@/lib/auth";
 import { STATUS_LABELS, dayRange, fmtDateTime, isoDate, money, today } from "@/lib/utils";
 import { TRANSITIONS } from "@/services/OrderService";
 import { changeOrderStatus, createOrder } from "@/app/actions";
-import { Choice, ActionButton, FormSheet, OrderFields } from "@/components/forms";
-import { EmptyRow, FilterBar, FilterField, PAGE_SIZE, PageHeader, Pager, Section, StatusBadge, TabLinks } from "@/components/layout";
+import { Choice, ActionButton, FormSheet, OrderFields, DatePicker } from "@/components/forms";
+import { EmptyRow, FilterBar, FilterField, PAGE_SIZE, PageHeader, Pager, Section, SortHead, StatusBadge, TabLinks } from "@/components/layout";
+import { readSort, type SortDir } from "@/lib/sort";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -16,6 +17,14 @@ const OPEN: OrderStatus[] = ["RECEIVED", "CONFIRMED", "IN_PREPARATION", "READY_F
 const TABS = [{ value: "open", label: "Open" }, { value: "due", label: "Due today" }, { value: "ready", label: "Ready for collection" }, { value: "all", label: "All orders" }];
 /** The label of the one-click button that moves an order on to its next status. */
 const NEXT_LABEL: Partial<Record<OrderStatus, string>> = { CONFIRMED: "Confirm", IN_PREPARATION: "Start preparing", READY_FOR_COLLECTION: "Ready", COLLECTED: "Collected" };
+
+const ORDER_SORT: Record<string, (d: SortDir) => object> = {
+  reference: (d) => ({ reference: d }),
+  customer: (d) => ({ customer: { name: d } }),
+  collection: (d) => ({ collectionAt: d }),
+  total: (d) => ({ totalCost: d }),
+  status: (d) => ({ status: d }),
+};
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireUser("orders.view");
@@ -31,11 +40,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     ...(sp.q ? { OR: [{ reference: { contains: sp.q } }, { customer: { name: { contains: sp.q } } }, { customer: { phone: { contains: sp.q } } }] } : {}),
     ...(sp.from && sp.to ? { collectionAt: dayRange(sp.from, sp.to) } : {}),
   };
+  // Open orders: soonest collection first. All orders: newest first.
+  const t = { base: "/orders", params: sp, sort: readSort(sp, Object.keys(ORDER_SORT), tab === "all" ? { key: "reference", dir: "desc" } : { key: "collection", dir: "asc" }) };
   const [orders, total, products] = await Promise.all([
     prisma.customerOrder.findMany({
       where,
       include: { customer: true, items: { select: { prepared: true } } },
-      orderBy: tab === "all" ? { id: "desc" } : { collectionAt: "asc" },
+      orderBy: [ORDER_SORT[t.sort.key](t.sort.dir), { id: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
     }),
@@ -65,14 +76,14 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             <FilterField label="Order type">
               <Choice name="type" defaultValue={sp.type ?? ""} className="w-44" emptyLabel="All orders" options={[{ value: "standard", label: "Standard" }, { value: "special", label: "Special" }]} />
             </FilterField>
-            <FilterField label="Collection from"><Input type="date" name="from" defaultValue={sp.from} className="w-40" /></FilterField>
-            <FilterField label="Collection to"><Input type="date" name="to" defaultValue={sp.to} className="w-40" /></FilterField>
+            <FilterField label="Collection from"><DatePicker name="from" defaultValue={sp.from} clearable placeholder="Any date" className="w-40" /></FilterField>
+            <FilterField label="Collection to"><DatePicker name="to" defaultValue={sp.to} clearable placeholder="Any date" className="w-40" /></FilterField>
           </FilterBar>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Reference and type</TableHead><TableHead>Customer</TableHead><TableHead>Collection</TableHead>
-                <TableHead className="text-right">Total cost</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Actions</span></TableHead>
+                <SortHead table={t} column="reference" label="Reference and type" first="desc" /><SortHead table={t} column="customer" label="Customer" /><SortHead table={t} column="collection" label="Collection" />
+                <SortHead table={t} column="total" label="Total cost" align="right" first="desc" /><SortHead table={t} column="status" label="Status" /><TableHead><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -82,7 +93,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 const waiting = o.items.filter((i) => !i.prepared).length;
                 return (
                 <TableRow key={o.id}>
-                  <TableCell>
+                  <TableCell className="min-w-40 whitespace-normal">
                     <Link href={`/orders/${o.id}`} className="font-medium underline-offset-4 hover:underline">{o.reference}</Link>
                     <p className="text-xs text-muted-foreground">{o.isSpecial ? "Special" : "Standard"}, ordered {fmtDateTime(o.orderDate)}</p>
                   </TableCell>

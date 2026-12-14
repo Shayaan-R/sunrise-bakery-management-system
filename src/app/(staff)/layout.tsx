@@ -46,7 +46,7 @@ const NAV: { label: string; items: Entry[] }[] = [
   },
   {
     label: "System",
-    items: [{ href: "/admin", label: "Administration", icon: "admin", permission: "admin.manage", tabs: [["users", "User Accounts"], ["settings", "System Settings"], ["audit", "Audit Log"]] }],
+    items: [{ href: "/admin", label: "Administration", icon: "admin", permission: "admin.manage", tabs: [["users", "Staff Accounts"], ["customers", "Customer Accounts"], ["settings", "System Settings"], ["audit", "Audit Log"]] }],
   },
 ];
 

@@ -9,7 +9,7 @@ if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 export type Tx = Prisma.TransactionClient;
 
 /** Next reference for the day, for example ORD-20261201-0003. Call inside a transaction. */
-export async function nextReference(tx: Tx, prefix: "ORD" | "SALE" | "DEL" | "PB" | "ADJ") {
+export async function nextReference(tx: Tx, prefix: "ORD" | "SALE" | "DEL" | "PB" | "ADJ" | "WO") {
   const n = new Date();
   const day = `${n.getFullYear()}${String(n.getMonth() + 1).padStart(2, "0")}${String(n.getDate()).padStart(2, "0")}`;
   const start = `${prefix}-${day}-`;

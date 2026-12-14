@@ -47,6 +47,7 @@ prisma/seed.ts            45 simulated days of bakery activity; checks stock con
 src/middleware.ts         redirects requests without a session cookie to /login
 src/lib/auth.ts           sessions, PERMISSIONS (role matrix), can(), assertCan(), requireUser(), HOME
 src/lib/db.ts             Prisma client, Tx type, nextReference()
+src/lib/sort.ts           readSort(), sortRows(): table sorting kept in the address (?sort=column&dir=asc)
 src/lib/utils.ts          RuleError, ActionResult, money/qty/date helpers, status labels
 src/services/             all business rules, one class per area:
   AdminService              users, sign-in, settings, audit()
@@ -61,14 +62,14 @@ src/app/(staff)/          one page.tsx per staff screen (+ production/[id], orde
 src/app/shop/page.tsx     customer area
 src/app/login, register, denied
 src/app/product-image/[id]/route.ts   serves a product photo
-src/components/forms.tsx  ActionForm, FormSheet, FormField, ActionButton, Choice (the only dropdown), LineItems,
+src/components/forms.tsx  ActionForm, FormSheet, FormField, ActionButton, Choice (the only dropdown), DatePicker and DateTimePicker (the only date fields), LineItems,
                           Reveal, OrderFields, FilterBar, ProductImage, ProductTiles, PointOfSale, ShopOrder (browser components)
-src/components/layout.tsx PageHeader, TabLinks, FilterField, StatusBadge, Pager, EmptyRow, Stat, Section, BrandMark,
-                          AuthShell (re-exports Choice, FilterBar, ProductImage)
+src/components/layout.tsx PageHeader, TabLinks, FilterField, StatusBadge, SortHead (sortable column header), Pager, EmptyRow, Stat, Section, BrandMark,
+                          AuthShell (re-exports Choice, DatePicker, FilterBar, ProductImage)
 src/components/app-sidebar.tsx  grouped sidebar with badges, and CurrentPage (the top bar's "where am I")
 src/components/ui/        shadcn/ui components (generated; do not restyle)
 src/app/globals.css       the theme: "pandan and yolk" colours, Figtree, the type scale and the table look
-tests/business-rules.test.ts   TC-01 to TC-31
+tests/business-rules.test.ts   TC-01 to TC-35
 tests/ui_check.py              UI-01 to UI-12
 docs/                     briefs, diagrams, screenshots, report builders, PROJECT_SUMMARY.md
 ```
@@ -88,7 +89,8 @@ The service method calls `assertCan`, validates input with zod, and makes every 
 - Expired ingredient batches are not usable for production (`InventoryService.usable()`); batches are used
   earliest expiry first.
 - A customer order takes product stock when it becomes Ready for Collection, and returns it if cancelled.
+- Unsold or damaged products leave stock only through `ProductService.writeOff()` (WASTE movement, reason, audit).
 - Date-only columns (delivery, expiry, production date) are UTC midnight. Use `parseDate`, `today`, `isoDate`.
 - Money is `Decimal(10,2)`, quantities are `Decimal(12,3)`. Totals are always calculated on the server.
-- TC-01 to TC-06 are fixed to the six scenarios in the report template. New tests start at TC-32.
+- TC-01 to TC-06 are fixed to the six scenarios in the report template. New tests start at TC-36.
 - `docs/report/*.docx` are generated. Change the builder scripts, not the Word files.

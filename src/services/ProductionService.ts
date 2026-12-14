@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prisma, nextReference, type Tx } from "@/lib/db";
 import { assertCan, type Actor } from "@/lib/auth";
-import { RuleError, parseDate, qty, round3, today } from "@/lib/utils";
+import { RuleError, dayRange, isoDate, parseDate, qty, round3, today } from "@/lib/utils";
 import { InventoryService } from "./InventoryService";
 import { ProductService } from "./ProductService";
 
@@ -31,6 +31,8 @@ const completeSchema = z.object({
     quantity: z.coerce.number({ error: "Enter the quantity used for every ingredient." }).min(0, "Ingredient usage cannot be negative.").max(999999),
   })),
 });
+
+export type Demand = { productId: number; code: string; name: string; ordered: number; orders: number; inStock: number; toMake: number; shortfall: number };
 
 export type Requirement = { ingredientId: number; name: string; unit: string; required: number; available: number; shortfall: number };
 
@@ -71,6 +73,36 @@ export class ProductionService {
       }
     }
     return [...totals.values()].map((t) => ({ ...t, shortfall: round3(Math.max(0, t.required - t.available)) })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /**
+   * Customer orders due for collection on a date that still need their products (Received, Confirmed or
+   * In Preparation), per product, against current product stock plus the batches on that date still to be made.
+   * Lets the manager plan production according to demand. Stock is shared with the counter, so it is a guide.
+   */
+  static async demandForDate(date: Date): Promise<Demand[]> {
+    const day = isoDate(date);
+    const [items, batches] = await Promise.all([
+      prisma.orderItem.findMany({
+        where: { order: { collectionAt: dayRange(day, day), status: { in: ["RECEIVED", "CONFIRMED", "IN_PREPARATION"] } } },
+        include: { product: true },
+      }),
+      prisma.productionBatch.findMany({ where: { productionDate: date, status: { in: ["PLANNED", "IN_PROGRESS"] } } }),
+    ]);
+    const rows = new Map<number, Demand & { orderIds: Set<number> }>();
+    for (const i of items) {
+      const r = rows.get(i.productId) ?? { productId: i.productId, code: i.product.code, name: i.product.name, ordered: 0, orders: 0, inStock: i.product.stockQty, toMake: 0, shortfall: 0, orderIds: new Set<number>() };
+      r.ordered += i.quantity;
+      r.orderIds.add(i.orderId);
+      rows.set(i.productId, r);
+    }
+    for (const b of batches) {
+      const r = rows.get(b.productId);
+      if (r) r.toMake += b.plannedQty;
+    }
+    return [...rows.values()]
+      .map(({ orderIds, ...r }) => ({ ...r, orders: orderIds.size, shortfall: Math.max(0, r.ordered - r.inStock - r.toMake) }))
+      .sort((a, b) => b.shortfall - a.shortfall || a.name.localeCompare(b.name));
   }
 
   private static shortageMessage(short: Requirement[]) {

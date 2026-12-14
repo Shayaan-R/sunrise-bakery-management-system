@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { MovementType } from "@prisma/client";
-import { prisma, type Tx } from "@/lib/db";
+import { nextReference, prisma, type Tx } from "@/lib/db";
 import { assertCan, type Actor } from "@/lib/auth";
 import { RuleError, money } from "@/lib/utils";
 import { AdminService } from "./AdminService";
@@ -27,6 +27,12 @@ const productSchema = z.object({
   sellingPrice: z.coerce.number({ error: "Enter the selling price." }).positive("Selling price must be greater than zero.").max(99999, "Selling price is too large."),
   image: imageSchema,
   removeImage: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()),
+});
+
+const writeOffSchema = z.object({
+  productId: z.coerce.number().int().positive(),
+  quantity: z.coerce.number({ error: "Enter the quantity to write off." }).int("Quantity must be a whole number.").positive("Quantity must be at least 1.").max(100000),
+  reason: z.string().trim().min(3, "Enter the reason, for example Unsold at closing.").max(255),
 });
 
 const categorySchema = z.object({ id: optionalId, name: z.string().trim().min(2, "Enter the category name.").max(50) });
@@ -91,15 +97,31 @@ export class ProductService {
     await prisma.product.update({ where: { id: productId }, data: { isActive } });
   }
 
+  /**
+   * Writes off finished products that can no longer be sold (unsold at closing, damaged, dropped).
+   * Recorded as a WASTE stock movement with the reason, and in the audit log. Returns the reference.
+   */
+  static async writeOff(actor: Actor, input: unknown) {
+    assertCan(actor, "products.writeOff");
+    const d = writeOffSchema.parse(input);
+    return prisma.$transaction(async (tx) => {
+      const product = await tx.product.findUniqueOrThrow({ where: { id: d.productId } });
+      const reference = await nextReference(tx, "WO");
+      await ProductService.changeStock(tx, actor, { productId: product.id, delta: -d.quantity, type: "WASTE", reference, reason: d.reason });
+      await AdminService.audit(tx, actor, "STOCK_WRITTEN_OFF", "Product", product.id, `${product.code} ${product.name}: -${d.quantity} written off. Reason: ${d.reason}`);
+      return reference;
+    });
+  }
+
   /** The only place finished-product stock changes. Refuses to go below zero and records the movement. */
-  static async changeStock(tx: Tx, actor: Actor, args: { productId: number; delta: number; type: MovementType; reference: string }) {
+  static async changeStock(tx: Tx, actor: Actor, args: { productId: number; delta: number; type: MovementType; reference: string; reason?: string }) {
     const product = await tx.product.findUniqueOrThrow({ where: { id: args.productId } });
     if (product.stockQty + args.delta < 0) {
       throw new RuleError(`Not enough ${product.name} in stock: ${-args.delta} needed, ${product.stockQty} available.`);
     }
     const updated = await tx.product.update({ where: { id: args.productId }, data: { stockQty: { increment: args.delta } } });
     await tx.stockMovement.create({
-      data: { productId: args.productId, type: args.type, quantity: args.delta, balanceAfter: updated.stockQty, reference: args.reference, userId: actor.id },
+      data: { productId: args.productId, type: args.type, quantity: args.delta, balanceAfter: updated.stockQty, reference: args.reference, reason: args.reason, userId: actor.id },
     });
   }
 }

@@ -14,13 +14,13 @@ See `README.md`. In short: create a MySQL database called `sbms`, fill in `.env`
 
 | Screen | What it does | Rules it enforces | Main files |
 |---|---|---|---|
-| Product Catalogue | Add, edit, search, deactivate products; categories | Unique product code; price above zero; only Manager/Admin change prices, and the change is audited | `ProductService.ts`, `products/page.tsx` |
+| Product Catalogue | Add, edit, search, deactivate products; categories; write off unsold or damaged products | Unique product code; price above zero; only Manager/Admin change prices or write off products, and both are audited | `ProductService.ts`, `products/page.tsx` |
 | Ingredients and Suppliers | Ingredients, suppliers, deliveries, batches with expiry, stock movements | Stock changes only by delivery, production or authorised adjustment; low-stock and expiry warnings; adjustments audited | `InventoryService.ts`, `inventory/page.tsx` |
-| Production | Recipes, daily plan, batch recording | Recipe estimates ingredient needs; a batch cannot be started or finalised if ingredients are short; waste recorded | `ProductionService.ts`, `production/page.tsx`, `production/[id]/page.tsx` |
+| Production | Recipes, daily plan, batch recording, open orders due on the plan date | Recipe estimates ingredient needs; a batch cannot be started or finalised if ingredients are short; waste recorded; orders not covered by stock plus planned batches are flagged | `ProductionService.ts`, `production/page.tsx`, `production/[id]/page.tsx` |
 | Customer Orders | Standard and special orders, status changes | Unique reference; total from current prices; fixed order of statuses; not Ready until every item is prepared; only Manager/Admin cancel | `OrderService.ts`, `orders/page.tsx`, `orders/[id]/page.tsx` |
 | Counter Sales | Record a sale on touch-friendly product tiles | Total from current prices; stock reduced in the same transaction; refused if stock is short; payment method only recorded | `SalesService.ts`, `sales/page.tsx` |
 | Dashboard and Reports | Warnings, key figures, nine reports with filters | Manager and Admin only | `ReportService.ts`, `dashboard/page.tsx`, `reports/page.tsx` |
-| Administration | Users and roles, settings, audit log | Admin only; passwords hashed | `AdminService.ts`, `admin/page.tsx` |
+| Administration | Staff accounts and roles, customer accounts, settings, audit log; every user changes their own password | Admin only (except changing your own password, which needs the current one); passwords hashed; changes audited | `AdminService.ts`, `admin/page.tsx` |
 | Customer shop | Product cards with a basket, order, see own orders | Only when the Admin has customer access switched on | `shop/page.tsx` |
 
 How a request flows: page (server) -> form (browser) -> `src/app/actions.ts` -> a service class -> Prisma -> MySQL. All rules are in the service classes.
@@ -33,11 +33,15 @@ How a request flows: page (server) -> form (browser) -> `src/app/actions.ts` -> 
 4. **Counter sale** (Sales Staff): product stock goes down. Movement: SALE.
 5. **Order made Ready for Collection**: product stock goes down, because the products are set aside. Movement: ORDER. If the order is then cancelled the stock comes back. Movement: ORDER_RETURN.
 6. **Adjustment or write-off** (Inventory Staff, Manager, Admin): stock count corrections and waste, always with a reason. Movements: ADJUSTMENT or WASTE. Also written to the audit log.
+7. **Product write-off** (Manager, Admin): finished products unsold at closing or damaged leave product stock with a reason. Movement: WASTE (reference WO-...). Written to the audit log and shown in the Wastage report.
 
 Every movement stores the balance afterwards, the user and the time. Each step runs in one database transaction, so it either all happens or none of it does.
 
 ## 5. Decisions made, and why
 
+- **Production follows demand, but orders are not assigned to staff.** The case study asks that staff "plan production according to demand", so the daily plan lists open customer orders due that day against product stock and the batches still to be made, and flags any shortfall. Orders still take product stock only when they become Ready for Collection, because many products are baked fresh on the day and do not exist when the order is confirmed. Assigning an order to a named member of staff, and linking a special cake order to its own production batch, are not asked for by the case study and are recorded as future work.
+- **Everyone changes their own password; the Administrator corrects customer accounts.** Staff and customers change their password themselves after entering the current one, so nobody else needs to know it. The Administrator can correct a customer's name, phone and email (including walk-in customers who never registered), deactivate an online account or reset its password. Customers do not edit their own details, because the phone number links them to their orders.
+- **Unsold products can be written off.** The case study asks the system to reduce waste and record waste, so finished products unsold at closing or damaged are written off with a reason (Manager or Administrator only, because the case study limits stock adjustments to authorised users). They appear in the Wastage report next to production and ingredient waste.
 - **Rebuilt from scratch.** The earlier version had more than the case study asks for and many small files. This version keeps the same stack (Next.js, MySQL, Prisma, shadcn/ui) with new code: 33 source files, one class per business area.
 - **One uniform shadcn look, themed for the bakery.** The colours are "pandan and yolk": pandan green for actions, egg-yolk yellow for the brand mark and attention counts, and a pale green-grey page behind white cards, chosen so no text falls below WCAG AA contrast. One typeface (Figtree) and one type scale. The sidebar is grouped by job (Overview, Sales, Bakery, System), collapses to icons, shows counts of things that need attention and lists each page's tabs; the top bar shows where you are. Every dropdown is the shadcn Select. No emoji, gradients or blur; the only chart is the dashboard's 7-day sales bars.
 - **Screens reworked for how the bakery works, without removing any case-study field.** Counter Sales is a touch-screen till: tap a product tile to add it, adjust with minus and plus, pick the payment method, record. The customer shop uses the same tiles with a basket. Order and batch rows carry their next step (Confirm, Start preparing, Ready, Start, Record output); orders open on a list of open orders sorted by collection time, with Due today and Ready tabs; an order can mark every item prepared at once. Filters apply as they change. Warnings on the ingredients page are short cards linking to the filtered list.
@@ -58,7 +62,7 @@ Every movement stores the balance afterwards, the user and the time. Each step r
 |---|---|
 | Database: 20 tables, two migrations | Applied to MySQL 8 |
 | Lint and type-check | No errors or warnings |
-| Business-rule tests (`npm test`) | 31 of 31 passed |
+| Business-rule tests (`npm test`) | 35 of 35 passed |
 | Browser check (`tests/ui_check.py`) | 12 of 12 passed; 64 pages opened across 6 roles; 101 out-of-role requests refused |
 | Template scenarios TC-01 to TC-06 | All pass; details in report section 6.2 |
 | Diagrams | 9 generated: architecture, use case, 4 activity, 2 class, ER |

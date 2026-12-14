@@ -3,8 +3,8 @@ import { requireUser } from "@/lib/auth";
 import { fmtDateTime, money } from "@/lib/utils";
 import { AdminService } from "@/services/AdminService";
 import { ProductService } from "@/services/ProductService";
-import { createOrder, logout } from "@/app/actions";
-import { ActionButton, ShopOrder } from "@/components/forms";
+import { changePassword, createOrder, logout } from "@/app/actions";
+import { ActionButton, PasswordSheet, ShopOrder } from "@/components/forms";
 import { LogOut } from "lucide-react";
 import { BrandMark, EmptyRow, PageHeader, Section, StatusBadge, TabLinks } from "@/components/layout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -31,6 +31,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
           <BrandMark />
           <div className="flex items-center gap-3">
             <span className="hidden text-sm text-muted-foreground sm:inline">Signed in as <span className="font-medium text-foreground">{user.name}</span></span>
+            <PasswordSheet action={changePassword} />
             <ActionButton action={logout} values={{}} label="Sign out" variant="ghost" size="default" icon={<LogOut />} />
           </div>
         </div>

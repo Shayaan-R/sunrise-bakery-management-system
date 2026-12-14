@@ -2,7 +2,8 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { STATUS_LABELS, addDays, dayRange, fmtDate, fmtDateTime, isoDate, money, parseDate, today } from "@/lib/utils";
-import { Choice, EmptyRow, FilterBar, FilterField, PAGE_SIZE, PageHeader, Pager, Section, Stat } from "@/components/layout";
+import { Choice, EmptyRow, FilterBar, FilterField, PAGE_SIZE, PageHeader, Pager, Section, SortHead, Stat, DatePicker } from "@/components/layout";
+import { readSort, type SortDir } from "@/lib/sort";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -10,6 +11,14 @@ const METHODS = ["CASH", "CARD", "BANK_TRANSFER"] as const;
 const validDate = (v: string | undefined, fallback: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : fallback);
 
 /** Every counter sale, filtered by date range, payment method, staff member and product. */
+const SALE_SORT: Record<string, (d: SortDir) => object> = {
+  reference: (d) => ({ reference: d }),
+  date: (d) => ({ saleDate: d }),
+  staff: (d) => ({ staff: { fullName: d } }),
+  method: (d) => ({ paymentMethod: d }),
+  total: (d) => ({ total: d }),
+};
+
 export default async function SalesHistoryPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireUser("sales.record");
   const sp = await searchParams;
@@ -26,8 +35,9 @@ export default async function SalesHistoryPage({ searchParams }: { searchParams:
     ...(staffId ? { staffId } : {}),
     ...(q ? { OR: [{ reference: { contains: q } }, { items: { some: { product: { name: { contains: q } } } } }] } : {}),
   };
+  const t = { base: "/sales/history", params: sp, sort: readSort(sp, Object.keys(SALE_SORT), { key: "date", dir: "desc" }) };
   const [sales, total, sums, byMethod, staff] = await Promise.all([
-    prisma.sale.findMany({ where, include: { staff: true, items: { include: { product: true } } }, orderBy: { id: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
+    prisma.sale.findMany({ where, include: { staff: true, items: { include: { product: true } } }, orderBy: [SALE_SORT[t.sort.key](t.sort.dir), { id: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
     prisma.sale.count({ where }),
     prisma.sale.aggregate({ where, _sum: { total: true } }),
     prisma.sale.groupBy({ by: ["paymentMethod"], where, _sum: { total: true } }),
@@ -48,8 +58,8 @@ export default async function SalesHistoryPage({ searchParams }: { searchParams:
       <Section title="Sales">
         <div className="flex flex-col gap-4">
           <FilterBar clearHref="/sales/history">
-            <FilterField label="From"><Input type="date" name="from" defaultValue={from} max={to} className="w-40" /></FilterField>
-            <FilterField label="To"><Input type="date" name="to" defaultValue={to} max={isoDate(today())} className="w-40" /></FilterField>
+            <FilterField label="From"><DatePicker name="from" defaultValue={from} max={to} clearable placeholder="Any date" className="w-40" /></FilterField>
+            <FilterField label="To"><DatePicker name="to" defaultValue={to} max={isoDate(today())} clearable placeholder="Any date" className="w-40" /></FilterField>
             <FilterField label="Payment method">
               <Choice name="method" defaultValue={method ?? ""} className="w-44" emptyLabel="All methods" options={METHODS.map((m) => ({ value: m, label: STATUS_LABELS[m] }))} />
             </FilterField>
@@ -59,7 +69,7 @@ export default async function SalesHistoryPage({ searchParams }: { searchParams:
             <FilterField label="Reference or product"><Input type="search" name="q" defaultValue={q} placeholder="For example Croissant" className="w-64" /></FilterField>
           </FilterBar>
           <Table>
-            <TableHeader><TableRow><TableHead>Reference</TableHead><TableHead>Date and time</TableHead><TableHead>Staff member</TableHead><TableHead>Products sold</TableHead><TableHead>Payment method</TableHead><TableHead className="text-right">Total</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><SortHead table={t} column="reference" label="Reference" first="desc" /><SortHead table={t} column="date" label="Date and time" first="desc" /><SortHead table={t} column="staff" label="Staff member" /><TableHead>Products sold</TableHead><SortHead table={t} column="method" label="Payment method" /><SortHead table={t} column="total" label="Total" align="right" first="desc" /></TableRow></TableHeader>
             <TableBody>
               {sales.length === 0 && <EmptyRow columns={6} text="No sales match these filters." />}
               {sales.map((s) => (

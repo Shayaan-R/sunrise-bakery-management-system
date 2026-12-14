@@ -118,6 +118,10 @@ export async function receiveDelivery(fd: FormData) {
   });
 }
 
+export async function writeOffProduct(fd: FormData) {
+  return run(async (actor) => `Written off. Reference ${await ProductService.writeOff(actor, fields(fd))}.`);
+}
+
 export async function adjustStock(fd: FormData) {
   return run(async (actor) => {
     await InventoryService.adjustStock(actor, fields(fd));
@@ -210,6 +214,20 @@ export async function recordSale(fd: FormData) {
 }
 
 // Administration
+export async function changePassword(fd: FormData) {
+  return run(async (actor) => {
+    await AdminService.changePassword(actor, fields(fd));
+    return "Password changed.";
+  });
+}
+
+export async function saveCustomer(fd: FormData) {
+  return run(async (actor) => {
+    await AdminService.saveCustomer(actor, fields(fd));
+    return "Customer account saved.";
+  });
+}
+
 export async function saveUser(fd: FormData) {
   return run(async (actor) => {
     await AdminService.saveUser(actor, fields(fd));

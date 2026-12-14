@@ -114,7 +114,7 @@ npm run lint         # expect no errors
 npm run typecheck    # expect no errors
 ```
 
-### Business-rule tests (31 tests)
+### Business-rule tests (35 tests)
 
 The tests run against the separate database `sbms_test`, never the working data. They rebuild and reseed it each run. Tell them how to connect by setting `TEST_DATABASE_URL` (the same user and password as `.env`, but database `sbms_test`):
 
@@ -128,7 +128,7 @@ $env:TEST_DATABASE_URL="mysql://root:YOUR_MYSQL_PASSWORD@localhost:3306/sbms_tes
 TEST_DATABASE_URL="mysql://root:YOUR_MYSQL_PASSWORD@localhost:3306/sbms_test" npm test
 ```
 
-Expected: `Tests 31 passed (31)`. Without `TEST_DATABASE_URL` the tests try the MySQL user `sbms` with password `sbms`, which fails on most machines with an authentication error and then "No test files found".
+Expected: `Tests 35 passed (35)`. Without `TEST_DATABASE_URL` the tests try the MySQL user `sbms` with password `sbms`, which fails on most machines with an authentication error and then "No test files found".
 
 ### Browser check (optional)
 

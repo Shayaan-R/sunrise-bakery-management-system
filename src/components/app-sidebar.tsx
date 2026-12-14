@@ -6,8 +6,8 @@ import { usePathname, useSearchParams } from "next/navigation";
 import {
   ChartColumn, ChefHat, ChevronRight, ClipboardList, Croissant, LayoutDashboard, LogOut, Package, Receipt, Settings, ShoppingBasket,
 } from "lucide-react";
-import { logout } from "@/app/actions";
-import { ActionButton } from "@/components/forms";
+import { changePassword, logout } from "@/app/actions";
+import { ActionButton, PasswordSheet } from "@/components/forms";
 import { cn } from "@/lib/utils";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -74,6 +74,7 @@ export function AppSidebar({ groups, user }: { groups: NavGroup[]; user: { name:
             <span className="truncate text-sm font-medium text-sidebar-accent-foreground">{user.name}</span>
             <span className="truncate text-xs text-sidebar-foreground/70">{user.role}</span>
           </div>
+          <PasswordSheet action={changePassword} iconOnly triggerClassName="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" />
           <ActionButton action={logout} values={{}} label="Sign out" title="Sign out" variant="ghost" size="icon" icon={<LogOut />} iconOnly
             className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" />
         </div>

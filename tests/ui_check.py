@@ -58,6 +58,16 @@ def login(page, username, password=PASSWORD):
     page.click("button:has-text('Sign in')")
 
 
+def pick_date(page, trigger, day):
+    """Opens a DatePicker (shadcn Calendar) and clicks the day, given as YYYY-MM-DD."""
+    page.click(trigger)
+    for _ in range(24):
+        if page.locator(f"td[data-day='{day}']:not([data-outside]) button").count():
+            break
+        page.click("button[aria-label='Go to the Next Month']")
+    page.click(f"td[data-day='{day}']:not([data-outside]) button")
+
+
 def shot(page, name, panel=False):
     page.wait_for_timeout(400)
     if panel:  # a side panel is open: capture the window as it is
@@ -216,9 +226,10 @@ def main():
         # UI-11 customer places a special order
         page = session("customer")
         shot(page, "14-customer-shop")
-        when = (datetime.datetime.now() + datetime.timedelta(days=3)).replace(hour=15, minute=0).strftime("%Y-%m-%dT%H:%M")
+        when = (datetime.date.today() + datetime.timedelta(days=3)).isoformat()
         page.click("button:has-text('Custom Celebration Cake')")
-        page.fill("#collectionAt", when)
+        pick_date(page, "#collectionAt", when)
+        choose(page, "#collectionAtTime", "15:00")
         page.click("[role=checkbox]")
         page.fill("#cakeSize", "1 kg, round")
         page.fill("#flavour", "Vanilla")

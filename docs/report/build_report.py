@@ -224,8 +224,8 @@ section(33, [
 fill(2, [
     ["FR-01", "Maintain product catalogue, including unique product code and active/inactive status", "H", "A product can be added, edited, searched and deactivated; a duplicate code and a price of zero or less are rejected (TC-07, TC-08, TC-10)."],
     ["FR-02", "Maintain ingredients, suppliers, deliveries, batches and expiry dates", "H", "A delivery creates a batch per line and increases stock; low-stock, near-expiry and expired warnings appear (TC-02, TC-06, TC-11, TC-12)."],
-    ["FR-03", "Plan production and estimate ingredient requirements using recipes", "H", "Planning a batch shows the scaled recipe quantities against usable stock and warns of shortages (TC-01, TC-14)."],
-    ["FR-04", "Record production output, ingredient usage and waste", "H", "Finalising a batch saves actual output, waste and usage and updates both stocks; it is refused when ingredients are short (TC-01, TC-15, TC-16)."],
+    ["FR-03", "Plan production and estimate ingredient requirements using recipes", "H", "Planning a batch shows the scaled recipe quantities against usable stock and warns of shortages; the plan also shows open customer orders due that day against product stock and batches still to be made, so production follows demand (TC-01, TC-14, TC-33)."],
+    ["FR-04", "Record production output, ingredient usage and waste", "H", "Finalising a batch saves actual output, waste and usage and updates both stocks; it is refused when ingredients are short. Unsold or damaged products can be written off with a reason, and appear in the wastage report (TC-01, TC-15, TC-16, TC-32)."],
     ["FR-05", "Create and track customer and special orders", "H", "An order has a unique reference and a calculated total, follows the allowed statuses and cannot be Ready before preparation is confirmed (TC-03, TC-18 to TC-21)."],
     ["FR-06", "Record counter sales and update relevant stock", "H", "A sale is saved with date, staff member, total and payment method, and product stock falls by the quantity sold (TC-05, TC-22)."],
     ["FR-07", "Generate manager dashboard and operational reports", "M", "Each report in the case study is available and can be filtered by date, category and status; totals match the recorded transactions (TC-27, UI-04)."],
@@ -419,10 +419,13 @@ rules = json.loads((ROOT / "tests/test_results.json").read_text())
 unit = [(a["title"], a["status"]) for f in rules["testResults"] for a in f["assertionResults"]]
 ui = json.loads((ROOT / "tests/ui_results.json").read_text())
 passed = sum(1 for _, s in unit if s == "passed")
+ui_actual = {u["id"]: u["actual"] for u in ui}
+pages_opened = ui_actual["UI-04"].split(" page loads")[0]
+refused = ui_actual["UI-05"].split(" refused")[0]
 section(89, [
     "Testing was planned from the requirements: every business rule and non-functional requirement in Chapter 2 has at least one test, and the six scenarios in the template are the first six test cases.",
     *bullets([
-        "Unit and integration testing. tests/business-rules.test.ts contains 31 automated test cases written with Vitest. Each test calls a service method as a particular user and then reads the database to check the result. Because the services contain the validation, the permission checks and the transactions, these tests exercise the rule, the database constraints and the rollback behaviour together.",
+        f"Unit and integration testing. tests/business-rules.test.ts contains {len(unit)} automated test cases written with Vitest. Each test calls a service method as a particular user and then reads the database to check the result. Because the services contain the validation, the permission checks and the transactions, these tests exercise the rule, the database constraints and the rollback behaviour together.",
         "Validation testing. Invalid input is tested for every form that changes stock, prices or orders: negative and zero values, missing fields, impossible dates and duplicates.",
         "Security testing. Tests cover password hashing, sign-in failures, deactivated accounts, each role's permissions and attempts to perform an action without permission.",
         "System testing. tests/ui_check.py drives a real browser (Playwright with Chromium) against the running application: it signs in as each of the six roles, opens every page and tab the role may use, confirms that every other page is refused, and performs the main flows through the user interface. It also captures the screenshots in this report.",
@@ -441,7 +444,7 @@ fill(9, [
     *[[u["id"], u["scenario"], "Browser check (tests/ui_check.py)", u["expected"], u["actual"][:170], u["result"]] for u in ui],
 ], size=8)
 section(94, [
-    f"Results. All {len(unit)} business-rule tests passed ({passed} of {len(unit)}), and all {len(ui)} browser checks passed, on the final build. The browser check opened 64 pages across the six roles with no browser errors and confirmed 101 refused requests for pages outside a role. The raw results are in tests/test_results.json and tests/ui_results.json and are summarised in Appendix E.",
+    f"Results. All {len(unit)} business-rule tests passed ({passed} of {len(unit)}), and all {len(ui)} browser checks passed, on the final build. The browser check opened {pages_opened} pages across the six roles with no browser errors and confirmed {refused} refused requests for pages outside a role. The raw results are in tests/test_results.json and tests/ui_results.json and are summarised in Appendix E.",
     *table(["Defect found during testing", "Fix applied", "Retest"], [
         ["The sign-in and registration pages were generated when the application was built, so they kept showing the old state of the customer-access setting.", "Both pages were changed to be rendered on each request.", "UI-12 passes: registration closes as soon as the setting is switched off."],
         ["Product stock in the first version of the sample data grew without limit because simulated sales were lower than production.", "The simulation was changed so that products are baked when stock runs low and sales follow a daily demand figure.", "Seed check and TC-28 pass; stock levels are realistic."],
@@ -601,7 +604,7 @@ blocks = [
         ["Sprint 3", "BR-05, BR-06, BR-07, BR-08, GUI-3 (recipes, plan, estimate, batch recording)", "Done; the insufficient-stock refusal demonstrated"],
         ["Sprint 4", "BR-09, BR-10, BR-11, GUI-4 (orders, special orders, customer area); BR-12, GUI-5 (counter sales)", "Done; Ready for Collection rule and counter sale demonstrated"],
         ["Sprint 5", "GUI-6 (dashboard, nine reports, filters); audit log and settings", "Done; reports checked against the sample data"],
-        ["Testing", "TC-01 to TC-31, UI-01 to UI-12, peer walk-through, defect fixing", "All tests pass; five defects fixed (Table 3)"],
+        [f"Testing", f"TC-01 to TC-{len(unit):02d}, UI-01 to UI-12, peer walk-through, defect fixing", "All tests pass; five defects fixed (Table 3)"],
     ], "Sprint backlog", [1.0, 3.8, 2.0], 8),
     para("Meeting record. The group met every Monday; the table summarises the planning and review meetings and the decisions taken. Ahmed Razan Ali Naseer took the minutes."),
     *table(["Date", "Meeting", "Attended", "Decisions and actions"], [

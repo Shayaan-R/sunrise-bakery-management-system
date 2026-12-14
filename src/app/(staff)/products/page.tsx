@@ -2,9 +2,10 @@ import { prisma } from "@/lib/db";
 import { requireUser, can } from "@/lib/auth";
 import { money } from "@/lib/utils";
 import { ProductService } from "@/services/ProductService";
-import { saveCategory, saveProduct, setProductActive } from "@/app/actions";
+import { saveCategory, saveProduct, setProductActive, writeOffProduct } from "@/app/actions";
 import { Choice, ActionButton, FormField, FormSheet } from "@/components/forms";
-import { EmptyRow, FilterBar, FilterField, PAGE_SIZE, PageHeader, Pager, ProductImage, Section, StatusBadge, TabLinks } from "@/components/layout";
+import { EmptyRow, FilterBar, FilterField, PAGE_SIZE, PageHeader, Pager, ProductImage, Section, SortHead, StatusBadge, TabLinks } from "@/components/layout";
+import { readSort, sortRows, type SortDir } from "@/lib/sort";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,11 +42,20 @@ function ProductFields({ categories, product, canChangePrice }: { categories: Ca
   );
 }
 
+const PRODUCT_ORDER: Record<string, (d: SortDir) => object> = {
+  code: (d) => ({ code: d }),
+  name: (d) => ({ name: d }),
+  price: (d) => ({ sellingPrice: d }),
+  stock: (d) => ({ stockQty: d }),
+};
+
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireUser("products.view");
   const sp = await searchParams;
   const tab = sp.tab === "categories" ? "categories" : "products";
   const canManage = can(user.role, "products.manage");
+  const canWriteOff = can(user.role, "products.writeOff");
+  const showActions = canManage || canWriteOff;
   const categories = await prisma.productCategory.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { products: true } } } });
   const page = Math.max(1, Number(sp.page) || 1);
   const where = {
@@ -53,8 +63,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     ...(Number(sp.category) ? { categoryId: Number(sp.category) } : {}),
     ...(sp.status === "active" ? { isActive: true } : sp.status === "inactive" ? { isActive: false } : {}),
   };
+  const sort = readSort(sp, Object.keys(PRODUCT_ORDER), { key: "code", dir: "asc" });
+  const categoryTable = { base: "/products", params: sp, sort: readSort(sp, ["category", "count"], { key: "category", dir: "asc" }) };
+  const productTable = { base: "/products", params: sp, sort };
   const [products, total] = await Promise.all([
-    prisma.product.findMany({ where, include: { category: true }, orderBy: { code: "asc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
+    prisma.product.findMany({ where, include: { category: true }, orderBy: [PRODUCT_ORDER[sort.key](sort.dir), { id: "asc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
     prisma.product.count({ where }),
   ]);
 
@@ -89,13 +102,13 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-14"><span className="sr-only">Photo</span></TableHead><TableHead>Product, code and category</TableHead><TableHead>Description</TableHead>
-                  <TableHead className="text-right">Selling price</TableHead><TableHead>Availability</TableHead><TableHead>Status</TableHead>
-                  {canManage && <TableHead><span className="sr-only">Actions</span></TableHead>}
+                  <TableHead className="w-14"><span className="sr-only">Photo</span></TableHead><SortHead table={productTable} column="name" label="Product, code and category" /><TableHead>Description</TableHead>
+                  <SortHead table={productTable} column="price" label="Selling price" align="right" first="desc" /><SortHead table={productTable} column="stock" label="Availability" first="desc" />
+                  {showActions && <TableHead><span className="sr-only">Actions</span></TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {products.length === 0 && <EmptyRow columns={7} text="No products match these filters." />}
+                {products.length === 0 && <EmptyRow columns={showActions ? 6 : 5} text="No products match these filters." />}
                 {products.map((p) => (
                   <TableRow key={p.id}>
                     <TableCell><ProductImage product={{ id: p.id, name: p.name, imageUpdatedAt: p.imageUpdatedAt }} className="size-10" /></TableCell>
@@ -103,17 +116,25 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                       <p className="font-medium">{p.name}</p>
                       <p className="text-xs text-muted-foreground">{p.code}, {p.category.name}</p>
                     </TableCell>
-                    <TableCell className="max-w-44 truncate text-muted-foreground" title={p.description}>{p.description}</TableCell>
+                    <TableCell className="max-w-44 min-w-32 whitespace-normal text-muted-foreground" title={p.description}><span className="line-clamp-2">{p.description}</span></TableCell>
                     <TableCell className="text-right">{money(p.sellingPrice)}</TableCell>
                     <TableCell><span className="flex items-center gap-2"><StatusBadge status={ProductService.availability(p)} /><span className="text-muted-foreground">{p.stockQty}</span></span></TableCell>
-                    <TableCell><StatusBadge status={p.isActive ? "ACTIVE" : "Inactive"} /></TableCell>
-                    {canManage && (
+                    {showActions && (
                       <TableCell>
                         <div className="flex justify-end gap-2">
+                          {canWriteOff && p.stockQty > 0 && (
+                            <FormSheet trigger="Write off" title={`Write off ${p.name}`} description={`For products that can no longer be sold, such as items unsold at closing or damaged. ${p.stockQty} in stock now.`} action={writeOffProduct} submitLabel="Write off" variant="outline" size="sm">
+                              <input type="hidden" name="productId" value={p.id} />
+                              <FormField name="quantity" label="Quantity to write off"><Input id="quantity" name="quantity" type="number" min="1" max={p.stockQty} step="1" className="w-32" /></FormField>
+                              <FormField name="reason" label="Reason" hint="Shown in the wastage report and the audit log."><Input id="reason" name="reason" placeholder="For example Unsold at closing" /></FormField>
+                            </FormSheet>
+                          )}
+                          {canManage && (<>
                           <FormSheet trigger="Edit" title={`Edit ${p.code}`} action={saveProduct} submitLabel="Save changes" variant="outline" size="sm">
                             <ProductFields categories={categories} canChangePrice={can(user.role, "products.changePrice")} product={{ ...p, sellingPrice: Number(p.sellingPrice) }} />
                           </FormSheet>
                           <ActionButton action={setProductActive} values={{ id: p.id, active: !p.isActive }} label={p.isActive ? "Deactivate" : "Reactivate"} />
+                          </>)}
                         </div>
                       </TableCell>
                     )}
@@ -127,9 +148,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       ) : (
         <Section title="Product categories">
           <Table>
-            <TableHeader><TableRow><TableHead>Category</TableHead><TableHead className="text-right">Products</TableHead><TableHead /></TableRow></TableHeader>
+            <TableHeader><TableRow><SortHead table={categoryTable} column="category" label="Category" /><SortHead table={categoryTable} column="count" label="Products" align="right" first="desc" /><TableHead /></TableRow></TableHeader>
             <TableBody>
-              {categories.map((c) => (
+              {sortRows(categories, categoryTable.sort, { category: (c) => c.name, count: (c) => c._count.products }).map((c) => (
                 <TableRow key={c.id}>
                   <TableCell className="font-medium">{c.name}</TableCell>
                   <TableCell className="text-right">{c._count.products}</TableCell>

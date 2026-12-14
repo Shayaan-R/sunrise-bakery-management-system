@@ -24,6 +24,26 @@ const registerSchema = z.object({
   password,
 });
 
+const passwordChangeSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Enter your current password."),
+    newPassword: password,
+    confirmPassword: z.string(),
+  })
+  .refine((d) => d.newPassword === d.confirmPassword, { path: ["confirmPassword"], message: "The two new passwords do not match." })
+  .refine((d) => d.newPassword !== d.currentPassword, { path: ["newPassword"], message: "Choose a password different from the current one." });
+
+const customerSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  name: z.string().trim().min(2, "Enter the customer's name.").max(100),
+  phone: registerSchema.shape.phone,
+  email: registerSchema.shape.email,
+  // Only used when the customer has an online account.
+  username: z.preprocess((v) => (v === "" ? undefined : v), userSchema.shape.username.optional()),
+  password: z.preprocess((v) => (v === "" ? undefined : v), password.optional()),
+  isActive: z.preprocess((v) => v === undefined ? undefined : v === "on" || v === "true" || v === true, z.boolean().optional()),
+});
+
 const settingsSchema = z.object({
   customerAccess: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()),
   nearExpiryDays: z.coerce.number({ error: "Enter a number of days." }).int("Enter a whole number of days.").min(1, "The warning period must be at least 1 day.").max(60, "The warning period can be at most 60 days."),
@@ -83,6 +103,47 @@ export class AdminService {
       return created;
     });
     return { id: user.id, role: user.role, name: user.fullName };
+  }
+
+  /** Any signed-in user, customers included, changes their own password. The current password is checked first. */
+  static async changePassword(actor: Actor, input: unknown) {
+    assertCan(actor, "account.changePassword");
+    const d = passwordChangeSchema.parse(input);
+    await prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUniqueOrThrow({ where: { id: actor.id } });
+      if (!(await bcrypt.compare(d.currentPassword, user.passwordHash))) throw new RuleError("The current password is not correct.");
+      await tx.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(d.newPassword, 10) } });
+      await AdminService.audit(tx, actor, "PASSWORD_CHANGED", "User", user.id, `${user.username} changed their own password`);
+    });
+  }
+
+  /**
+   * The administrator corrects a customer's details. If the customer has an online account, its username and status
+   * can be changed and the password reset (a blank password keeps the current one).
+   */
+  static async saveCustomer(actor: Actor, input: unknown) {
+    assertCan(actor, "admin.manage");
+    const d = customerSchema.parse(input);
+    await prisma.$transaction(async (tx) => {
+      const before = await tx.customer.findUniqueOrThrow({ where: { id: d.id }, include: { user: true } });
+      const phoneClash = await tx.customer.findUnique({ where: { phone: d.phone } });
+      if (phoneClash && phoneClash.id !== d.id) throw new RuleError("Another customer already has that phone number.");
+      await tx.customer.update({ where: { id: d.id }, data: { name: d.name, phone: d.phone, email: d.email ?? null } });
+      const changes = [`name ${d.name}`, `phone ${d.phone}`];
+      if (before.user) {
+        if (!d.username) throw new RuleError("Enter the username for the online account.");
+        const clash = await tx.user.findUnique({ where: { username: d.username } });
+        if (clash && clash.id !== before.user.id) throw new RuleError("That username is already taken.");
+        const isActive = d.isActive ?? before.user.isActive;
+        await tx.user.update({
+          where: { id: before.user.id },
+          data: { username: d.username, fullName: d.name, isActive, ...(d.password ? { passwordHash: await bcrypt.hash(d.password, 10) } : {}) },
+        });
+        changes.push(`username ${d.username}`, isActive ? "active" : "inactive");
+        if (d.password) changes.push("password reset");
+      }
+      await AdminService.audit(tx, actor, "CUSTOMER_UPDATED", "Customer", d.id, changes.join(", "));
+    });
   }
 
   /** Creates or updates a staff account. A blank password on an existing account keeps the current one. */
