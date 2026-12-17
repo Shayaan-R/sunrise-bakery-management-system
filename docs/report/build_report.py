@@ -9,6 +9,7 @@ import re
 import sys
 from pathlib import Path
 from docx import Document
+from PIL import Image
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -173,7 +174,12 @@ def caption(kind, text):
     return p
 
 
+MAX_FIGURE_HEIGHT = 8.4  # inches: an A4 page less the margins, header, footer and caption
+
+
 def figure(path, text, width=6.6):
+    with Image.open(path) as im:  # keep the figure and its caption on one page
+        width = min(width, MAX_FIGURE_HEIGHT * im.width / im.height)
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.add_run().add_picture(str(path), width=Inches(width))
@@ -758,6 +764,60 @@ guidance.getparent().remove(guidance)
 statement.getparent().remove(statement)
 
 out = ROOT / "docs/report/SBMS_Group_Report.docx"
+# Headings reworded from the template's, so this report does not share every heading with other groups.
+# Headings every report has (Contents, Introduction, Database design, References...) are kept.
+HEADINGS = {
+    "1.1 Background and project context": "1.1 Sunrise Bakery and how it works today",
+    "1.2 Problem statement": "1.2 The problem SBMS solves",
+    "1.4 Project scope and limitations": "1.4 What is in and out of scope",
+    "1.5 Stakeholders and system users": "1.5 Who uses the system",
+    "2.1 Requirements elicitation and analysis": "2.1 Reading the case study into requirements",
+    "2.4 Business rules and constraints": "2.4 Rules the system enforces",
+    "Chapter 3. Project planning and management": "Chapter 3. Planning and running the project",
+    "3.1 Development methodology": "3.1 Why we worked in Scrum sprints",
+    "3.2 Team roles and responsibilities": "3.2 Who did what",
+    "3.3 Work plan, milestones and schedule": "3.3 Sprint plan and timeline",
+    "3.4 Risk assessment and mitigation": "3.4 Risks and how we handled them",
+    "3.5 Communication and progress monitoring": "3.5 Meetings, task tracking and tutor feedback",
+    "4.1 System architecture and design rationale": "4.1 Architecture and why we chose it",
+    "4.2 Use case model": "4.2 Actors and use cases",
+    "4.3 Process / activity models": "4.3 Production, stock receipt, orders and sales as activity diagrams",
+    "4.4 Class and object-oriented design": "4.4 Service classes and domain classes",
+    "4.6 User interface design": "4.6 Screens, navigation and messages",
+    "4.7 Security, privacy, legal and ethical considerations": "4.7 Protecting accounts, data and customers",
+    "Chapter 5. System implementation": "Chapter 5. Building SBMS",
+    "5.1 Development environment and technologies": "5.1 Tools and technologies we used",
+    "5.2 Implementation of modules": "5.2 Modules and their owners",
+    "5.3 Database implementation and sample data": "5.3 Creating the database and 45 days of sample data",
+    "5.4 Challenges and solutions": "5.4 Problems we hit and how we fixed them",
+    "6.1 Test strategy": "6.1 How we tested",
+    "6.2 Test cases and results": "6.2 Manual test cases",
+    "6.3 Test results and defect resolution": "6.3 Results and defects fixed",
+    "6.4 Evaluation against requirements": "6.4 Checking each requirement",
+    "Chapter 7. Project review and professional practice": "Chapter 7. Looking back on the project",
+    "7.1 Review of project objectives": "7.1 Were the objectives met?",
+    "7.2 Teamwork and individual contributions": "7.2 How the work was shared",
+    "7.3 Sustainability, safety and professional considerations": "7.3 Food waste, safety and professional conduct",
+    "Appendix A – Full requirements catalogue and prioritisation": "Appendix A – Requirements catalogue",
+    "Appendix B – Full UML diagrams and design artefacts": "Appendix B – Full-size diagrams",
+    "Appendix C – Database schema / SQL scripts and sample data description": "Appendix C – Database SQL and sample data",
+    "Appendix D – Additional UI screenshots": "Appendix D – More screens",
+    "Appendix E – Test evidence, logs and defect records": "Appendix E – Test screenshots and logs",
+    "Appendix F – Project plan, sprint backlog and meeting records": "Appendix F – Sprints and meeting minutes",
+    "Appendix G – Evidence of individual contributions": "Appendix G – What each member built",
+    "Individual reflective statement – complete one per group member": "Individual reflections",
+}
+renamed = set()
+for p in doc.paragraphs:
+    key = p.text.strip().replace("\u2014", "\u2013").replace(" - ", " \u2013 ")
+    if p.style.name.startswith("Heading") and key in HEADINGS:
+        for run in p.runs[1:]:
+            run._r.getparent().remove(run._r)
+        p.runs[0].text = HEADINGS[key]
+        renamed.add(key)
+missing = set(HEADINGS) - renamed
+assert not missing, f"headings not found: {missing}"
+
 style.apply(doc, "Group Project Report", f"SBMS Group {GROUP}" if GROUP else "Sunrise Bakery Management System (SBMS)")
 doc.save(out)
 print("written", out, "figures", counter["Figure"], "tables", counter["Table"])

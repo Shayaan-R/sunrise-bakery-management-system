@@ -73,8 +73,9 @@ def shot(page, name, panel=False):
     if panel:  # a side panel is open: capture the window as it is
         page.screenshot(path=f"{SHOTS}/{name}.png")
         return
-    # Grow the window to the height of the page so the whole screen is captured as the user would see it.
+    # Grow the window to the height of the page (up to about one report page) so the screen is captured as the user would see it.
     height = page.evaluate("Math.max(900, document.querySelector('main') ? document.querySelector('main').scrollHeight + 60 : 900)")
+    height = min(height, 1300)  # longer pages are cut at about one report page; the rest of a long list adds nothing
     page.set_viewport_size({"width": 1440, "height": height})
     page.screenshot(path=f"{SHOTS}/{name}.png")
     page.set_viewport_size({"width": 1440, "height": 900})
