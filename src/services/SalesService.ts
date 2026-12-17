@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { prisma, nextReference } from "@/lib/db";
+import { nextReference, transaction } from "@/lib/db";
 import { assertCan, type Actor } from "@/lib/auth";
 import { RuleError } from "@/lib/utils";
 import { ProductService } from "./ProductService";
@@ -19,7 +19,7 @@ export class SalesService {
     assertCan(actor, "sales.record");
     const d = saleSchema.parse(input);
     if (new Set(d.lines.map((l) => l.productId)).size !== d.lines.length) throw new RuleError("Each product can appear only once in a sale. Increase the quantity instead.");
-    return prisma.$transaction(async (tx) => {
+    return transaction(async (tx) => {
       const products = await tx.product.findMany({ where: { id: { in: d.lines.map((l) => l.productId) } } });
       const items = d.lines.map((line) => {
         const product = products.find((p) => p.id === line.productId);

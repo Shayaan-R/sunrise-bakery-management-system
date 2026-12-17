@@ -14,8 +14,8 @@ HEAD = f'graph [{FONT}, fontsize=11, bgcolor="white", pad=0.3];\n node [{FONT}, 
 
 
 def render(name, dot):
-    (HERE / f"{name}.dot").write_text(dot)
-    subprocess.run(["dot", "-Tpng", "-Gdpi=170", str(HERE / f"{name}.dot"), "-o", str(HERE / f"{name}.png")], check=True)
+    (HERE / f"{name}.dot").write_text(dot, encoding="utf-8")
+    subprocess.run(["dot", "-Tpng", "-Gdpi=170", str(HERE / f"{name}.dot"), "-o", str(HERE / f"{name}.png")], check=True, cwd=HERE)
     print("built", name)
 
 
@@ -173,7 +173,7 @@ def usecase():
     right = ["Sales Staff", "Inventory Staff", "Customer"]
     out = ["digraph UseCase {", HEAD, "rankdir=LR; nodesep=0.18; ranksep=1.6; edge [arrowhead=none, color=\"#444444\"];"]
     for a in left + right:
-        out.append(f'"{a}" [shape=none, image="{HERE / "actor.png"}", labelloc=b, label="{a}", height=1.5, imagepos=tc, fontsize=11];')
+        out.append(f'"{a}" [shape=none, image="actor.png", labelloc=b, label="{a}", height=1.5, imagepos=tc, fontsize=11];')
     out.append('subgraph cluster_system { label="Sunrise Bakery Management System"; style=solid; color="#444444"; node [shape=ellipse, style=filled, fillcolor="#FFFFFF"];')
     out += [f'"{c}";' for c in cases] + ['"Check stock against recipe" [style="filled,dashed"]; "Sign in" [style="filled,dashed"];', "}"]
     for case, actors in cases.items():

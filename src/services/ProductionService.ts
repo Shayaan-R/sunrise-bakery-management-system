@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { prisma, nextReference, type Tx } from "@/lib/db";
+import { prisma, nextReference, transaction, type Tx } from "@/lib/db";
 import { assertCan, type Actor } from "@/lib/auth";
 import { RuleError, dayRange, isoDate, parseDate, qty, round3, today } from "@/lib/utils";
 import { InventoryService } from "./InventoryService";
@@ -43,7 +43,7 @@ export class ProductionService {
     assertCan(actor, "recipes.manage");
     const d = recipeSchema.parse(input);
     if (new Set(d.lines.map((l) => l.ingredientId)).size !== d.lines.length) throw new RuleError("Each ingredient can appear only once in a recipe.");
-    await prisma.$transaction(async (tx) => {
+    await transaction(async (tx) => {
       await tx.recipe.updateMany({ where: { productId: d.productId, isActive: true }, data: { isActive: false } });
       await tx.recipe.create({ data: { productId: d.productId, name: d.name, standardYield: d.standardYield, ingredients: { create: d.lines } } });
     });
@@ -115,7 +115,7 @@ export class ProductionService {
     const d = planSchema.parse(input);
     const productionDate = parseDate(d.productionDate);
     if (productionDate < today()) throw new RuleError("The production date cannot be in the past.");
-    return prisma.$transaction(async (tx) => {
+    return transaction(async (tx) => {
       const product = await tx.product.findUnique({ where: { id: d.productId }, include: { recipes: { where: { isActive: true } } } });
       if (!product?.isActive) throw new RuleError("Choose an active product.");
       const recipe = product.recipes[0];
@@ -132,7 +132,7 @@ export class ProductionService {
   /** Confirms that production of a planned batch starts. Refused while the estimated ingredients are short. */
   static async startBatch(actor: Actor, batchId: number) {
     assertCan(actor, "production.record");
-    await prisma.$transaction(async (tx) => {
+    await transaction(async (tx) => {
       const batch = await tx.productionBatch.findUniqueOrThrow({ where: { id: batchId } });
       if (batch.status !== "PLANNED") throw new RuleError("Only a planned batch can be started.");
       const short = (await ProductionService.estimate(tx, batch.recipeId, batch.plannedQty)).filter((r) => r.shortfall > 0);
@@ -149,7 +149,7 @@ export class ProductionService {
     assertCan(actor, "production.record");
     const d = completeSchema.parse(input);
     if (d.actualQty + d.wasteQty === 0) throw new RuleError("Enter the quantity produced or the quantity wasted.");
-    await prisma.$transaction(async (tx) => {
+    await transaction(async (tx) => {
       const batch = await tx.productionBatch.findUniqueOrThrow({ where: { id: d.batchId }, include: { recipe: { include: { ingredients: true } } } });
       if (batch.status !== "IN_PROGRESS") throw new RuleError("Start the batch before recording its output.");
       const recipeIds = batch.recipe.ingredients.map((i) => i.ingredientId);

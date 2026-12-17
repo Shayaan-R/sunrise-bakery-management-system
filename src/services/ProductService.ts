@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { MovementType } from "@prisma/client";
-import { nextReference, prisma, type Tx } from "@/lib/db";
+import { nextReference, prisma, transaction, type Tx } from "@/lib/db";
 import { assertCan, type Actor } from "@/lib/auth";
 import { RuleError, money } from "@/lib/utils";
 import { AdminService } from "./AdminService";
@@ -66,7 +66,7 @@ export class ProductService {
     assertCan(actor, "products.manage");
     const d = productSchema.parse(input);
     const image = d.image ? { mimeType: d.image.type, data: new Uint8Array(await d.image.arrayBuffer()) } : null;
-    await prisma.$transaction(async (tx) => {
+    await transaction(async (tx) => {
       const clash = await tx.product.findUnique({ where: { code: d.code } });
       if (clash && clash.id !== d.id) throw new RuleError(`Product code ${d.code} is already used by ${clash.name}. Codes must be unique.`);
       const data = { code: d.code, name: d.name, categoryId: d.categoryId, description: d.description, sellingPrice: d.sellingPrice };
@@ -104,7 +104,7 @@ export class ProductService {
   static async writeOff(actor: Actor, input: unknown) {
     assertCan(actor, "products.writeOff");
     const d = writeOffSchema.parse(input);
-    return prisma.$transaction(async (tx) => {
+    return transaction(async (tx) => {
       const product = await tx.product.findUniqueOrThrow({ where: { id: d.productId } });
       const reference = await nextReference(tx, "WO");
       await ProductService.changeStock(tx, actor, { productId: product.id, delta: -d.quantity, type: "WASTE", reference, reason: d.reason });
@@ -115,11 +115,16 @@ export class ProductService {
 
   /** The only place finished-product stock changes. Refuses to go below zero and records the movement. */
   static async changeStock(tx: Tx, actor: Actor, args: { productId: number; delta: number; type: MovementType; reference: string; reason?: string }) {
-    const product = await tx.product.findUniqueOrThrow({ where: { id: args.productId } });
-    if (product.stockQty + args.delta < 0) {
-      throw new RuleError(`Not enough ${product.name} in stock: ${-args.delta} needed, ${product.stockQty} available.`);
+    // The check and the change are one UPDATE, so two tills selling the last item at the same moment cannot both
+    // succeed: the database runs the second UPDATE after the first commits and then finds too little stock.
+    const changed = await tx.product.updateMany({
+      where: { id: args.productId, ...(args.delta < 0 ? { stockQty: { gte: -args.delta } } : {}) },
+      data: { stockQty: { increment: args.delta } },
+    });
+    const updated = await tx.product.findUniqueOrThrow({ where: { id: args.productId } });
+    if (changed.count === 0) {
+      throw new RuleError(`Not enough ${updated.name} in stock: ${-args.delta} needed, ${updated.stockQty} available.`);
     }
-    const updated = await tx.product.update({ where: { id: args.productId }, data: { stockQty: { increment: args.delta } } });
     await tx.stockMovement.create({
       data: { productId: args.productId, type: args.type, quantity: args.delta, balanceAfter: updated.stockQty, reference: args.reference, reason: args.reason, userId: actor.id },
     });

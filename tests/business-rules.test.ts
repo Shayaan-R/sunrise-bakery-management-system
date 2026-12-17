@@ -560,3 +560,77 @@ describe("Rules added with the touch-friendly screens", () => {
     expect((await prisma.customer.findUniqueOrThrow({ where: { id: walkIn.id } })).name).toBe("Walk-in Renamed");
   });
 });
+
+describe("Simultaneous use and sign-in protection", () => {
+  test("TC-36 Two tills selling the last item at the same moment: exactly one sale succeeds and stock never goes below zero", async () => {
+    const prod = await product(15, 1);
+    const sell = () => SalesService.recordSale(sales, { paymentMethod: "CASH", lines: [{ productId: prod, quantity: 1 }] });
+    const results = await Promise.allSettled([sell(), sell()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const refused = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+    expect(String(refused.reason.message)).toMatch(/Not enough Test product \d+ in stock: 1 needed, 0 available/);
+    expect(await stockOf(prod)).toBe(0);
+    expect(await prisma.stockMovement.count({ where: { productId: prod, type: "SALE" } })).toBe(1);
+
+    // The same for ingredients: two adjustments that together need more than is there.
+    const ing = await ingredient();
+    await deliver(ing, 5);
+    const take = (reason: string) => InventoryService.adjustStock(inventory, { ingredientId: ing, direction: "DECREASE", quantity: 4, reason });
+    const used = await Promise.allSettled([take("Counted short, first"), take("Counted short, second")]);
+    expect(used.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await qtyOf(ing)).toBe(1);
+    const left = await prisma.ingredientBatch.aggregate({ where: { ingredientId: ing }, _sum: { quantityRemaining: true } });
+    expect(Number(left._sum.quantityRemaining)).toBe(1);
+  });
+
+  test("TC-37 Sales recorded at the same moment all get different references, and the database itself refuses negative stock", async () => {
+    const prod = await product(5, 20);
+    const sold = await Promise.all(Array.from({ length: 5 }, () => SalesService.recordSale(sales, { paymentMethod: "CARD", lines: [{ productId: prod, quantity: 2 }] })));
+    expect(new Set(sold.map((s) => s.reference)).size).toBe(5);
+    expect(await stockOf(prod)).toBe(10);
+    // Even a direct update that bypasses the services is refused by the CHECK constraint.
+    await expect(prisma.product.update({ where: { id: prod }, data: { stockQty: -1 } })).rejects.toThrow();
+    expect(await stockOf(prod)).toBe(10);
+  });
+
+  test("TC-38 Five wrong passwords lock the account for 15 minutes; the tries are audited and the lock ends by itself", async () => {
+    await AdminService.saveUser(admin, { username: "t.lock", fullName: "Lock Tester", role: "SALES", isActive: "true", password: "Right#2026" });
+    const staff = await prisma.user.findUniqueOrThrow({ where: { username: "t.lock" } });
+    for (let i = 0; i < 5; i++) await expect(AdminService.login({ username: "t.lock", password: "Wrong#2026" })).rejects.toThrow("Incorrect username or password.");
+    await expect(AdminService.login({ username: "t.lock", password: "Right#2026" })).rejects.toThrow(/locked until/);
+    expect(await prisma.auditLog.count({ where: { action: "SIGN_IN_FAILED", entityId: staff.id } })).toBe(5);
+
+    // Fifteen minutes later the lock has ended.
+    await prisma.auditLog.updateMany({ where: { action: "SIGN_IN_FAILED", entityId: staff.id }, data: { createdAt: new Date(Date.now() - 16 * 60_000) } });
+    expect((await AdminService.login({ username: "t.lock", password: "Right#2026" })).id).toBe(staff.id);
+
+    // A successful sign-in starts the count again, so four more wrong tries do not lock it.
+    await expect(AdminService.login({ username: "t.lock", password: "Wrong#2026" })).rejects.toThrow("Incorrect");
+    expect((await AdminService.login({ username: "t.lock", password: "Right#2026" })).id).toBe(staff.id);
+    for (let i = 0; i < 4; i++) await expect(AdminService.login({ username: "t.lock", password: "Wrong#2026" })).rejects.toThrow("Incorrect");
+    expect((await AdminService.login({ username: "t.lock", password: "Right#2026" })).id).toBe(staff.id);
+    expect(await prisma.auditLog.count({ where: { action: "SIGNED_IN", entityId: staff.id } })).toBe(2);
+  });
+  test("TC-39 Reports download as CSV with the same figures as the screen, and typed text cannot run as a spreadsheet formula", async () => {
+    const id = await product(12.5, 10);
+    await SalesService.recordSale(sales, { paymentMethod: "CASH", lines: [{ productId: id, quantity: 2 }] });
+    const filter = ReportService.filter("daily", {});
+    const csv = await ReportService.csv("daily", filter);
+    expect(csv.filename).toBe(`daily-report-${day(0)}.csv`);
+    const lines = csv.text.trim().split("\r\n");
+    expect(lines[0]).toBe("Sunrise Bakery: Daily Sales report");
+    expect(lines[3]).toBe("Date,Units sold,Counter sales,Collected orders,Total sales");
+    const screen = await ReportService.sales(filter, "day");
+    const todayRow = lines.find((l) => l.startsWith(screen[0].period))!.split(",");
+    expect(todayRow.map(Number).slice(1)).toEqual([screen[0].units, screen[0].counter, screen[0].orders, screen[0].total].map((n) => Math.round(n * 100) / 100));
+    expect(lines.length - 4).toBe(screen.length);
+
+    await ProductService.writeOff(manager, { productId: id, quantity: 1, reason: '=HYPERLINK("x"), dropped, "squashed"' });
+    const wastage = (await ReportService.csv("wastage", ReportService.filter("wastage", {}))).text;
+    expect(wastage).toContain('"\'=HYPERLINK(""x""), dropped, ""squashed"""');
+    expect(wastage).toContain("Finished products written off");
+    for (const tab of ["monthly", "best", "pending", "stock", "expiry", "production", "deliveries"]) {
+      expect((await ReportService.csv(tab, ReportService.filter(tab, {}))).text.split("\r\n")[0]).toMatch(/^Sunrise Bakery: .+ report$/);
+    }
+  });
+});

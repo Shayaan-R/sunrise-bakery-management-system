@@ -14,6 +14,7 @@ const STAFF_ROLES = ["ADMIN", "MANAGER", "PRODUCTION", "SALES", "INVENTORY"] as 
 const AUDIT_ACTIONS: Record<string, string> = {
   PRICE_CHANGED: "Price change", STOCK_ADJUSTED: "Stock adjustment", STOCK_WRITTEN_OFF: "Product write-off", ORDER_CANCELLED: "Order cancellation", ORDER_STATUS: "Order status",
   USER_CREATED: "User created", USER_UPDATED: "User updated", CUSTOMER_UPDATED: "Customer updated", PASSWORD_CHANGED: "Password changed", SETTINGS_CHANGED: "Settings change",
+  SIGN_IN_FAILED: "Wrong password", SIGNED_IN: "Signed in after wrong passwords",
 };
 type Params = Record<string, string | undefined>;
 

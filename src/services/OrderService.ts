@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { OrderStatus } from "@prisma/client";
-import { prisma, nextReference } from "@/lib/db";
+import { prisma, nextReference, transaction } from "@/lib/db";
 import { assertCan, can, type Actor } from "@/lib/auth";
 import { RuleError, STATUS_LABELS } from "@/lib/utils";
 import { AdminService } from "./AdminService";
@@ -52,7 +52,7 @@ export class OrderService {
     if (d.isSpecial && (!d.cakeSize || !d.flavour || !d.designNotes)) throw new RuleError("A special order needs the size, flavour and design notes.");
     if (!byCustomer && (!d.customerName || !/^[0-9+ ]{7,20}$/.test(d.customerPhone ?? ""))) throw new RuleError("Enter the customer's name and a valid phone number.");
 
-    return prisma.$transaction(async (tx) => {
+    return transaction(async (tx) => {
       const customer = byCustomer
         ? await tx.customer.findUniqueOrThrow({ where: { userId: actor.id } })
         : await tx.customer.upsert({ where: { phone: d.customerPhone! }, create: { name: d.customerName!, phone: d.customerPhone! }, update: {} });
@@ -99,7 +99,7 @@ export class OrderService {
   static async changeStatus(actor: Actor, orderId: number, to: OrderStatus) {
     assertCan(actor, "orders.manage");
     if (to === "CANCELLED") throw new RuleError("Use Cancel order and give a reason.");
-    await prisma.$transaction(async (tx) => {
+    await transaction(async (tx) => {
       const order = await tx.customerOrder.findUniqueOrThrow({ where: { id: orderId }, include: { items: { include: { product: true } } } });
       if (!TRANSITIONS[order.status].includes(to)) {
         throw new RuleError(`An order that is ${STATUS_LABELS[order.status]} cannot be changed to ${STATUS_LABELS[to]}.`);
@@ -121,7 +121,7 @@ export class OrderService {
   static async cancel(actor: Actor, orderId: number, reason: unknown) {
     if (!can(actor.role, "orders.cancel")) throw new RuleError("Access denied: only the Bakery Manager or Administrator can cancel an order.");
     const text = z.object({ reason: z.string({ error: "Give a reason for cancelling." }).trim().min(5, "Give a reason of at least 5 characters.").max(255) }).parse({ reason }).reason;
-    await prisma.$transaction(async (tx) => {
+    await transaction(async (tx) => {
       const order = await tx.customerOrder.findUniqueOrThrow({ where: { id: orderId }, include: { items: true } });
       if (!TRANSITIONS[order.status].includes("CANCELLED")) throw new RuleError(`An order that is ${STATUS_LABELS[order.status]} cannot be cancelled.`);
       // Products that were set aside go back into stock.

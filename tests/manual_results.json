@@ -1,0 +1,148 @@
+{
+  "TC-01": {
+    "observed": [
+      "Planned batch shows 'Insufficient stock Cocoa powder needs 4 kg, only 2.3 kg available; Whipping cream needs 10 L, only 3.8 L avail'; Start batch disabled: True",
+      "Finalise refused: 'Cannot finalise this batch: Bread flour needs 99999 kg, only 480 kg available.'; batch still In Progress: True"
+    ],
+    "result": "Pass"
+  },
+  "TC-02": {
+    "observed": [
+      "Baking powder reduced from 1.2 to its reorder level 1.0; listed in the low-stock warning: True"
+    ],
+    "result": "Pass"
+  },
+  "TC-03": {
+    "observed": [
+      "Refused: 'Cannot mark Ready for Collection: 1 item(s) not confirmed as prepared (Chocolate Chip Cookies (pack of 6)).'",
+      "After every item was confirmed as prepared, the status changed to Ready for Collection"
+    ],
+    "result": "Pass"
+  },
+  "TC-04": {
+    "observed": [
+      "Sales Staff sent to /denied, Production Staff to /denied, Customer to /shop"
+    ],
+    "result": "Pass"
+  },
+  "TC-05": {
+    "observed": [
+      "Sale SALE-20261217-0003 recorded.; White Sandwich Loaf stock 24 to 22"
+    ],
+    "result": "Pass"
+  },
+  "TC-06": {
+    "observed": [
+      "Batches tab shows 1 Expired and 2 Near expiry labels; warnings shown above the ingredient list"
+    ],
+    "result": "Pass"
+  },
+  "MT-07": {
+    "observed": [
+      "Product TS-100 listed in the catalogue: True"
+    ],
+    "result": "Pass"
+  },
+  "MT-08": {
+    "observed": [
+      "Refused: 'Product code TS-100 is already used by Test Raisin Bun. Codes must be unique.'"
+    ],
+    "result": "Pass"
+  },
+  "MT-09": {
+    "observed": [
+      "Message under the price field: 'Selling price must be greater than zero.'"
+    ],
+    "result": "Pass"
+  },
+  "MT-10": {
+    "observed": [
+      "Audit log shows the price change of Test Raisin Bun with the manager's name and the time: True"
+    ],
+    "result": "Pass"
+  },
+  "MT-11": {
+    "observed": [
+      "Product shown as Inactive; not offered on the counter sales screen: True"
+    ],
+    "result": "Pass"
+  },
+  "MT-12": {
+    "observed": [
+      "Delivery of 10 Baking powder saved; batch MT12-001 listed with its expiry date: True"
+    ],
+    "result": "Pass"
+  },
+  "MT-13": {
+    "observed": [
+      "Refused: 'Batch MT13-001: the expiry date must be after the delivery date.'"
+    ],
+    "result": "Pass"
+  },
+  "MT-14": {
+    "observed": [
+      "Without a reason: 'Give a reason of at least 5 characters.'. With a reason the write-off of Baking powder is listed in the movement history: True"
+    ],
+    "result": "Pass"
+  },
+  "MT-15": {
+    "observed": [
+      "Plan for today lists each batch with its status; the estimate shows each ingredient needed against usable stock"
+    ],
+    "result": "Pass"
+  },
+  "MT-16": {
+    "observed": [
+      "Batch finalised with 22 good units and 2 wasted; status Completed: True"
+    ],
+    "result": "Pass"
+  },
+  "MT-17": {
+    "observed": [
+      "Order saved with reference ORD-20261217-0001, status Received and the special order details"
+    ],
+    "result": "Pass"
+  },
+  "MT-18": {
+    "observed": [
+      "Refused: 'Choose a product on every line.'"
+    ],
+    "result": "Pass"
+  },
+  "MT-19": {
+    "observed": [
+      "Order status Cancelled with the reason shown in the order history: True"
+    ],
+    "result": "Pass"
+  },
+  "MT-20": {
+    "observed": [
+      "Production report filtered to Cakes shows 44 batches, all Cakes: True; CSV file production-report-2026-12-17.csv downloaded with 44 Cakes rows, first line 'Sunrise Bakery: Production report'"
+    ],
+    "result": "Pass"
+  },
+  "MT-21": {
+    "observed": [
+      "Five wrong passwords, then the correct one: 'Too many wrong passwords. This account is locked until 21:27; try again then, or ask the administrator.'"
+    ],
+    "result": "Pass"
+  },
+  "MT-22": {
+    "observed": [
+      "Order listed under My Orders: 'ORD-20261217-0002\t17 Dec 2026, 21:12\t20 Dec 2026, 15:00\t1 x Custom Celebration Cake Special order: 1'"
+    ],
+    "result": "Pass"
+  },
+  "MT-23": {
+    "observed": [
+      "Write-off of 1 White Sandwich Loaf listed in the wastage report with its reason: True"
+    ],
+    "result": "Pass"
+  },
+  "MT-24": {
+    "observed": [
+      "Customer sign-in refused with 'Customer access is currently switched off.'; access switched back on afterwards"
+    ],
+    "result": "Pass"
+  }
+}

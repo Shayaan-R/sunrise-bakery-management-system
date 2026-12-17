@@ -8,6 +8,24 @@ if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 /** A transaction client. Every stock and order change runs inside one. */
 export type Tx = Prisma.TransactionClient;
 
+/**
+ * Runs fn in one database transaction: all of it is saved or none of it. If two requests took the same new
+ * reference number at the same moment (the unique key refuses the second) or MySQL reports a deadlock, nothing
+ * was saved, so the whole transaction is run again after a short random pause, up to five times in all.
+ */
+export async function transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await prisma.$transaction(fn);
+    } catch (e) {
+      const clash = e instanceof Prisma.PrismaClientKnownRequestError
+        && (e.code === "P2034" || (e.code === "P2002" && String(e.meta?.target ?? "").includes("reference")));
+      if (!clash || attempt === 5) throw e;
+      await new Promise((resolve) => setTimeout(resolve, 20 + Math.random() * 60 * attempt));
+    }
+  }
+}
+
 /** Next reference for the day, for example ORD-20261201-0003. Call inside a transaction. */
 export async function nextReference(tx: Tx, prefix: "ORD" | "SALE" | "DEL" | "PB" | "ADJ" | "WO") {
   const n = new Date();

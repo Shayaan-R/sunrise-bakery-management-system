@@ -1,23 +1,11 @@
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { addDays, fmtDate, fmtDateTime, isoDate, money, parseDate, qty, today } from "@/lib/utils";
-import { ReportService, type ReportFilter } from "@/services/ReportService";
+import { fmtDate, fmtDateTime, money, parseDate, qty } from "@/lib/utils";
+import { REPORTS, ReportService, type ReportFilter } from "@/services/ReportService";
 import { Choice, EmptyRow, FilterBar, FilterField, PageHeader, Section, SortHead, StatusBadge, TabLinks, DatePicker, type SortTable } from "@/components/layout";
 import { readSort, sortRows, type Sort } from "@/lib/sort";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-
-// Which filters each report uses. "status" holds the options of its status filter.
-const REPORTS: Record<string, { label: string; dates: boolean; category: boolean; status?: { label: string; options: [string, string][] } }> = {
-  daily: { label: "Daily Sales", dates: true, category: true },
-  monthly: { label: "Monthly Sales", dates: true, category: true },
-  best: { label: "Best Sellers", dates: true, category: true },
-  pending: { label: "Pending Orders", dates: false, category: true, status: { label: "Order status", options: [["RECEIVED", "Received"], ["CONFIRMED", "Confirmed"], ["IN_PREPARATION", "In Preparation"], ["READY_FOR_COLLECTION", "Ready for Collection"]] } },
-  stock: { label: "Stock Levels", dates: false, category: false, status: { label: "Stock status", options: [["LOW", "Low stock"], ["OK", "Above reorder level"]] } },
-  expiry: { label: "Near Expiry", dates: false, category: false, status: { label: "Expiry status", options: [["EXPIRED", "Expired"], ["NEAR", "Near expiry"]] } },
-  production: { label: "Production", dates: true, category: true, status: { label: "Batch status", options: [["PLANNED", "Planned"], ["IN_PROGRESS", "In Progress"], ["COMPLETED", "Completed"], ["CANCELLED", "Cancelled"]] } },
-  wastage: { label: "Wastage", dates: true, category: true },
-  deliveries: { label: "Supplier Deliveries", dates: true, category: false },
-};
 
 type Params = Record<string, string | undefined>;
 /** The sortable-table settings for one report table: the columns it allows and its usual order. */
@@ -26,16 +14,12 @@ const table = (sp: Params, keys: string[], fallback: Sort): SortTable => ({ base
 // Order statuses sort in the order an order moves through them, not alphabetically.
 const STATUS_ORDER = ["RECEIVED", "CONFIRMED", "IN_PREPARATION", "READY_FOR_COLLECTION"];
 
-const validDate = (text: string | undefined, fallback: string) => (text && /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : fallback);
-
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireUser("reports.view");
   const sp = await searchParams;
   const tab = sp.tab && REPORTS[sp.tab] ? sp.tab : "daily";
   const report = REPORTS[tab];
-  const to = validDate(sp.to, isoDate(today()));
-  const from = validDate(sp.from, isoDate(addDays(today(), tab === "monthly" ? -180 : -29)));
-  const filter: ReportFilter = { from: from <= to ? from : to, to, categoryId: Number(sp.category) || undefined, status: sp.status || undefined };
+  const filter = ReportService.filter(tab, sp);
   const [categories, suppliers] = await Promise.all([prisma.productCategory.findMany({ orderBy: { name: "asc" } }), prisma.supplier.findMany({ orderBy: { name: "asc" } })]);
   const statusFilter = tab === "deliveries" ? { label: "Supplier", options: suppliers.map((s) => [String(s.id), s.name] as [string, string]) } : report.status;
 
@@ -43,7 +27,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader title="Reports" description="Sales, orders, stock, production, wastage and supplier deliveries. Filter by date, product category and status." />
       <TabLinks base="/reports" current={tab} tabs={Object.entries(REPORTS).map(([value, r]) => ({ value, label: r.label }))} />
-      <Section title={report.label} description={report.dates ? `${fmtDate(parseDate(filter.from))} to ${fmtDate(parseDate(filter.to))}` : "Current position"}>
+      <Section
+        title={report.label}
+        description={report.dates ? `${fmtDate(parseDate(filter.from))} to ${fmtDate(parseDate(filter.to))}` : "Current position"}
+        action={<Button variant="outline" asChild><a href={`/reports/export?${new URLSearchParams(Object.entries({ ...sp, tab }).filter((e): e is [string, string] => !!e[1]))}`} download>Download CSV</a></Button>}
+      >
         <div className="flex flex-col gap-4">
           <FilterBar clearHref={`/reports?tab=${tab}`} hidden={{ tab }}>
             {report.dates && <FilterField label="From"><DatePicker name="from" defaultValue={filter.from} clearable placeholder="Any date" className="w-40" /></FilterField>}

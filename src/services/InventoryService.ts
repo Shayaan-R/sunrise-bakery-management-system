@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { MovementType } from "@prisma/client";
-import { prisma, nextReference, type Tx } from "@/lib/db";
+import { prisma, nextReference, transaction, type Tx } from "@/lib/db";
 import { assertCan, type Actor } from "@/lib/auth";
 import { RuleError, addDays, parseDate, qty, round3, today } from "@/lib/utils";
 import { AdminService } from "./AdminService";
@@ -84,7 +84,7 @@ export class InventoryService {
     const d = deliverySchema.parse(input);
     const deliveryDate = parseDate(d.deliveryDate);
     if (deliveryDate > today()) throw new RuleError("The delivery date cannot be in the future.");
-    return prisma.$transaction(async (tx) => {
+    return transaction(async (tx) => {
       const supplier = await tx.supplier.findUnique({ where: { id: d.supplierId } });
       if (!supplier?.isActive) throw new RuleError("Choose an active supplier.");
       const reference = await nextReference(tx, "DEL");
@@ -107,7 +107,7 @@ export class InventoryService {
   static async adjustStock(actor: Actor, input: unknown) {
     assertCan(actor, "stock.adjust");
     const d = adjustSchema.parse(input);
-    await prisma.$transaction(async (tx) => {
+    await transaction(async (tx) => {
       const ingredient = await tx.ingredient.findUniqueOrThrow({ where: { id: d.ingredientId } });
       const reference = await nextReference(tx, "ADJ");
       if (d.direction === "INCREASE") {
@@ -157,14 +157,20 @@ export class InventoryService {
     if (available < a.quantity) {
       throw new RuleError(`Not enough ${ingredient.name}: ${qty(a.quantity)} ${ingredient.unit} needed, only ${qty(available)} ${ingredient.unit} available.`);
     }
+    // Each decrement only happens if that much is still there when the UPDATE runs, so a batch or the total can
+    // never go below zero, even if another transaction used the same stock after it was read above.
+    const busy = () => new RuleError(`The stock of ${ingredient.name} was changed by someone else at the same moment. Nothing was saved; please try again.`);
     let left = a.quantity;
     for (const batch of batches) {
       if (left <= 0) break;
       const take = Math.min(left, Number(batch.quantityRemaining));
-      await tx.ingredientBatch.update({ where: { id: batch.id }, data: { quantityRemaining: { decrement: take } } });
+      const used = await tx.ingredientBatch.updateMany({ where: { id: batch.id, quantityRemaining: { gte: take } }, data: { quantityRemaining: { decrement: take } } });
+      if (used.count === 0) throw busy();
       left = round3(left - take);
     }
-    const updated = await tx.ingredient.update({ where: { id: a.ingredientId }, data: { currentQty: { decrement: a.quantity } } });
+    const total = await tx.ingredient.updateMany({ where: { id: a.ingredientId, currentQty: { gte: a.quantity } }, data: { currentQty: { decrement: a.quantity } } });
+    if (total.count === 0) throw busy();
+    const updated = await tx.ingredient.findUniqueOrThrow({ where: { id: a.ingredientId } });
     await tx.stockMovement.create({
       data: { ingredientId: a.ingredientId, type: a.type, quantity: -a.quantity, balanceAfter: updated.currentQty, reference: a.reference, reason: a.reason, userId: actor.id },
     });

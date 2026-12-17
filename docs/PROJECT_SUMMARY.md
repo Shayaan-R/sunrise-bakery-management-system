@@ -40,13 +40,17 @@ Every movement stores the balance afterwards, the user and the time. Each step r
 ## 5. Decisions made, and why
 
 - **Production follows demand, but orders are not assigned to staff.** The case study asks that staff "plan production according to demand", so the daily plan lists open customer orders due that day against product stock and the batches still to be made, and flags any shortfall. Orders still take product stock only when they become Ready for Collection, because many products are baked fresh on the day and do not exist when the order is confirmed. Assigning an order to a named member of staff, and linking a special cake order to its own production batch, are not asked for by the case study and are recorded as future work.
+- **Two tills can never sell the same last item.** Stock is taken with one conditional update that only succeeds while enough is left, and MySQL CHECK constraints refuse a negative balance whatever the code does. A sale that loses the race is refused with the normal "Not enough" message and nothing is saved (TC-36, TC-37).
+- **Transactions are retried on a reference clash or deadlock.** References are numbered per day; two sales at the same moment can pick the same number, the unique key refuses the second, and `transaction()` runs it again after a short pause, up to five times (TC-37).
+- **Sign-in lock-out.** Five wrong passwords within 15 minutes lock the account for 15 minutes, even with the right password, to stop password guessing (NFR-01). The failed tries are audit entries, so no new columns were needed and the Administrator can see them; a successful sign-in or the Administrator editing the account starts the count again (TC-38).
+- **Reports download as CSV.** The case study asks the manager to analyse sales, waste and stock; a CSV opens in Excel for further analysis or sharing with the owner. The download has the same filters and figures as the screen, and typed text that a spreadsheet would run as a formula is neutralised (TC-39). This reverses the earlier decision to leave export out.
 - **Everyone changes their own password; the Administrator corrects customer accounts.** Staff and customers change their password themselves after entering the current one, so nobody else needs to know it. The Administrator can correct a customer's name, phone and email (including walk-in customers who never registered), deactivate an online account or reset its password. Customers do not edit their own details, because the phone number links them to their orders.
 - **Unsold products can be written off.** The case study asks the system to reduce waste and record waste, so finished products unsold at closing or damaged are written off with a reason (Manager or Administrator only, because the case study limits stock adjustments to authorised users). They appear in the Wastage report next to production and ingredient waste.
 - **Rebuilt from scratch.** The earlier version had more than the case study asks for and many small files. This version keeps the same stack (Next.js, MySQL, Prisma, shadcn/ui) with new code: 36 source files, one class per business area.
 - **One uniform shadcn look, themed for the bakery.** The colours are "pandan and yolk": pandan green for actions, egg-yolk yellow for the brand mark and attention counts, and a pale green-grey page behind white cards, chosen so no text falls below WCAG AA contrast. One typeface (Figtree) and one type scale. The sidebar is grouped by job (Overview, Sales, Bakery, System), collapses to icons, shows counts of things that need attention and lists each page's tabs; the top bar shows where you are. Every dropdown is the shadcn Select. No emoji, gradients or blur; the only chart is the dashboard's 7-day sales bars.
 - **Screens reworked for how the bakery works, without removing any case-study field.** Counter Sales is a touch-screen till: tap a product tile to add it, adjust with minus and plus, pick the payment method, record. The customer shop uses the same tiles with a basket. Order and batch rows carry their next step (Confirm, Start preparing, Ready, Start, Record output); orders open on a list of open orders sorted by collection time, with Due today and Ready tabs; an order can mark every item prepared at once. Filters apply as they change. Warnings on the ingredients page are short cards linking to the filtered list.
 - **Product photos (optional).** Kept in their own table (`product_images`) so product lists never load image bytes, and served from `/product-image/<id>`. JPEG, PNG or WebP up to 2 MB, uploaded in the product form. A product without one shows its initials. The sample photos are free stock photos (Unsplash and Pexels licences), credited in `prisma/seed-images/CREDITS.md`.
-- **Left out because the case study does not ask for it:** charts, CSV/print export, notifications, dashboards for other roles, a per-product "made to order" switch, an order progress tracker.
+- **Left out because the case study does not ask for it:** charts, PDF/print export, notifications, dashboards for other roles, a per-product "made to order" switch, an order progress tracker.
 - **Added because the requirements need it:** `audit_logs` (auditability), `system_settings` (Administrator's settings; "where customer access is enabled"), `order_items.prepared` (the Ready for Collection rule).
 - **Stock-tracking approach:** one finished-stock number per product.
 - **Orders take stock at Ready for Collection**, not at collection, so reserved products cannot be sold at the counter.
@@ -63,8 +67,9 @@ Every movement stores the balance afterwards, the user and the time. Each step r
 |---|---|
 | Database: 20 tables, two migrations | Applied to MySQL 8 |
 | Lint and type-check | No errors or warnings |
-| Business-rule tests (`npm test`) | 35 of 35 passed |
+| Business-rule tests (`npm test`) | 39 of 39 passed |
 | Browser check (`tests/ui_check.py`) | 12 of 12 passed; 66 pages opened across 6 roles; 99 out-of-role requests refused |
+| Manual test cases (`tests/manual_evidence.py`, screenshots in `docs/screenshots/manual`) | 24 of 24 passed; the main evidence in Chapter 6 of the report |
 | Template scenarios TC-01 to TC-06 | All pass; details in report section 6.2 |
 | Diagrams | 9 generated: architecture, use case, 4 activity, 2 class, ER |
 | Group report | Template filled; 46 figures |
@@ -85,7 +90,7 @@ Contents page and choose Update Field.
 
 1. **Where are the business rules enforced?** In the service classes on the server, not in the browser. Each method checks the role, validates the input and runs in a transaction.
 2. **What stops a batch being finalised without ingredients?** `ProductionService.completeBatch` compares each quantity used with usable stock and throws before saving anything. Test TC-01.
-3. **How do you avoid partial updates?** Every stock or order change is inside `prisma.$transaction`. If one step fails the database rolls back all of them. Tests TC-15 and TC-22.
+3. **How do you avoid partial updates?** Every stock or order change is inside one database transaction (`transaction()` in `src/lib/db.ts`). If one step fails the database rolls back all of them. Tests TC-15 and TC-22.
 4. **How are passwords stored?** As bcrypt hashes with a salt. The plain password is never saved. Test TC-23.
 5. **How does role-based access work?** One table in `src/lib/auth.ts` lists the roles for each permission. The sidebar, every page and every service method check it.
 6. **Why two extra tables?** `audit_logs` for the auditability requirement and `system_settings` for the Administrator's settings. The other 17 are the ones the case study suggests.
@@ -94,4 +99,5 @@ Contents page and choose Update Field.
 9. **Why can't a customer cancel an order?** The case study says only authorised users can cancel orders. Managers and Administrators cancel, with a reason, and it is audited.
 10. **Does it take payments?** No. The case study says no payment gateway. The payment method is only recorded for reports.
 11. **How do you know the stock figures are right?** Test TC-28 checks every ingredient and product: current quantity equals the sum of its batches and the sum of its movement history.
-12. **Why Scrum?** The system splits into the six screens, which depend on each other, so short sprints let each part be tested as soon as the part it depends on existed.
+12. **What if two tills sell the last item at the same moment?** Only one succeeds. The stock update only runs while enough is left, the database applies the two updates one after the other, and a CHECK constraint refuses a negative balance. Test TC-36 fires both sales at once.
+13. **Why Scrum?** The system splits into the six screens, which depend on each other, so short sprints let each part be tested as soon as the part it depends on existed.

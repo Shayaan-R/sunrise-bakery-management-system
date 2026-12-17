@@ -9,7 +9,7 @@ doing it.
 2. Every table, field and feature must trace to a sentence in the case study. If it does not, do not add it.
    How a screen lays out those fields is not fixed by the case study and may change to make the work easier,
    as long as no field the case study names is removed.
-3. Already decided as out of scope: payment processing, charts other than the dashboard's 7-day sales bars, CSV or PDF export,
+3. Already decided as out of scope: payment processing, charts other than the dashboard's 7-day sales bars, PDF export,
    notifications, emails, landing pages, dark mode, multi-site support.
 4. The only additions beyond the case study's suggested tables are `audit_logs`, `system_settings` and
    `order_items.prepared`, each required by a stated requirement, and the optional product photo
@@ -67,7 +67,8 @@ doing it.
 2. Every service method that changes data starts with `assertCan(actor, "<permission>")`.
    Role access is defined once, in `PERMISSIONS` in `src/lib/auth.ts`.
 3. Validate all input with zod inside the service. Throw `RuleError` for anything the user should read.
-4. Every change to stock or orders runs inside one `prisma.$transaction`: all of it is saved or none of it.
+4. Every change to stock or orders runs inside one `transaction()` (`src/lib/db.ts`): all of it is saved or none of it,
+   and it is retried if two requests took the same new reference or met in a deadlock.
 5. Stock changes only through the stock methods (see CLAUDE.md) and always writes a stock movement.
 6. Price changes, stock adjustments, order status changes, order cancellations, user changes and setting changes
    are written to the audit log with `AdminService.audit()`.
@@ -81,7 +82,7 @@ doing it.
 
 1. A new or changed business rule needs a test in `tests/business-rules.test.ts` that calls the service and then
    checks the database.
-2. TC-01 to TC-06 are the six scenarios fixed by the report template. Do not renumber them. New tests start at TC-32.
+2. TC-01 to TC-06 are the six scenarios fixed by the report template. Do not renumber them. New tests start at TC-40.
 3. Fix a failing test by fixing the app, not by weakening the test.
 4. Run `npm test` before every commit. After UI changes, also run `python tests/ui_check.py` and reseed afterwards.
 5. Only report test results that were actually observed.
