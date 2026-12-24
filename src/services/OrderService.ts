@@ -1,3 +1,4 @@
+// Module owner: Ahmed Razan Ali Naseer (25046914). Practice project, written with AI assistance.
 import { z } from "zod";
 import type { OrderStatus } from "@prisma/client";
 import { prisma, nextReference, transaction } from "@/lib/db";

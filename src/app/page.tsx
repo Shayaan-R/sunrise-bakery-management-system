@@ -1,3 +1,4 @@
+// Module owner: Shayaan Rasheed (25046929). Practice project, written with AI assistance.
 import { redirect } from "next/navigation";
 import { requireUser, HOME } from "@/lib/auth";
 

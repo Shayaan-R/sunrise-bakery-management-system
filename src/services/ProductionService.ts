@@ -1,3 +1,4 @@
+// Module owner: Shayaan Rasheed (25046929). Practice project, written with AI assistance.
 import { z } from "zod";
 import { prisma, nextReference, transaction, type Tx } from "@/lib/db";
 import { assertCan, type Actor } from "@/lib/auth";

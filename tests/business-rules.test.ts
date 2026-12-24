@@ -1,3 +1,4 @@
+// Module owner: Ahmed Razan Ali Naseer (25046914). Practice project, written with AI assistance.
 // Automated tests of the case-study business rules. They call the service classes directly and then
 // check the database, so each rule is proven on the server, not just in the user interface.
 // TC-01 to TC-06 are the six scenarios named in the report template.

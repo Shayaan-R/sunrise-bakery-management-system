@@ -1,3 +1,4 @@
+// Module owner: Shayaan Rasheed (25046929). Practice project, written with AI assistance.
 import type { Metadata } from "next";
 import { Figtree } from "next/font/google";
 import "./globals.css";

@@ -27,7 +27,7 @@
   },
   "TC-05": {
     "observed": [
-      "Sale SALE-20261217-0003 recorded.; White Sandwich Loaf stock 24 to 22"
+      "Sale SALE-20261224-0003 recorded.; White Sandwich Loaf stock 24 to 22"
     ],
     "result": "Pass"
   },
@@ -99,7 +99,7 @@
   },
   "MT-17": {
     "observed": [
-      "Order saved with reference ORD-20261217-0001, status Received and the special order details"
+      "Order saved with reference ORD-20261224-0001, status Received and the special order details"
     ],
     "result": "Pass"
   },
@@ -117,19 +117,19 @@
   },
   "MT-20": {
     "observed": [
-      "Production report filtered to Cakes shows 44 batches, all Cakes: True; CSV file production-report-2026-12-17.csv downloaded with 44 Cakes rows, first line 'Sunrise Bakery: Production report'"
+      "Production report filtered to Cakes shows 44 batches, all Cakes: True; CSV file production-report-2026-12-24.csv downloaded with 44 Cakes rows, first line 'Sunrise Bakery: Production report'"
     ],
     "result": "Pass"
   },
   "MT-21": {
     "observed": [
-      "Five wrong passwords, then the correct one: 'Too many wrong passwords. This account is locked until 21:27; try again then, or ask the administrator.'"
+      "Five wrong passwords, then the correct one: 'Too many wrong passwords. This account is locked until 15:42; try again then, or ask the administrator.'"
     ],
     "result": "Pass"
   },
   "MT-22": {
     "observed": [
-      "Order listed under My Orders: 'ORD-20261217-0002\t17 Dec 2026, 21:12\t20 Dec 2026, 15:00\t1 x Custom Celebration Cake Special order: 1'"
+      "Order listed under My Orders: 'ORD-20261224-0002\t24 Dec 2026, 15:27\t27 Dec 2026, 15:00\t1 x Custom Celebration Cake Special order: 1'"
     ],
     "result": "Pass"
   },

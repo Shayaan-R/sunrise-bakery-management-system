@@ -1,3 +1,4 @@
+// Module owner: Ismail Firushan Mohamed (25050143). Practice project, written with AI assistance.
 import { z } from "zod";
 import type { MovementType } from "@prisma/client";
 import { nextReference, prisma, transaction, type Tx } from "@/lib/db";

@@ -1,3 +1,4 @@
+// Module owner: Shayaan Rasheed (25046929). Practice project, written with AI assistance.
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";

@@ -1,48 +1,48 @@
 ﻿Sunrise Bakery: Production report
-2026-11-18 to 2026-12-17
+2026-11-25 to 2026-12-24
 
 Batch,Production date,Product,Category,Planned,Actual,Difference,Waste,Staff,Status
-PB-20261216-0005,2026-12-17,Chocolate Fudge Cake (1 kg),Cakes,40,,,,Ibrahim Naseer,PLANNED
-PB-20261215-0004,2026-12-16,Vanilla Sponge Cake (1 kg),Cakes,4,3,-1,1,Hawwa Zeena,COMPLETED
-PB-20261215-0003,2026-12-16,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261214-0004,2026-12-15,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
-PB-20261213-0006,2026-12-14,Red Velvet Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261213-0005,2026-12-14,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
-PB-20261212-0005,2026-12-13,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
-PB-20261211-0004,2026-12-12,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
-PB-20261210-0005,2026-12-11,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261209-0012,2026-12-10,Custom Celebration Cake,Cakes,1,1,0,0,Ibrahim Naseer,COMPLETED
-PB-20261209-0006,2026-12-10,Red Velvet Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261209-0005,2026-12-10,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
-PB-20261208-0006,2026-12-09,Vanilla Sponge Cake (1 kg),Cakes,4,3,-1,1,Hawwa Zeena,COMPLETED
-PB-20261208-0005,2026-12-09,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261206-0004,2026-12-07,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
-PB-20261206-0003,2026-12-07,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261205-0004,2026-12-06,Red Velvet Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261205-0003,2026-12-06,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
-PB-20261204-0005,2026-12-05,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
-PB-20261203-0004,2026-12-04,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
+PB-20261223-0005,2026-12-24,Chocolate Fudge Cake (1 kg),Cakes,40,,,,Ibrahim Naseer,PLANNED
+PB-20261222-0004,2026-12-23,Vanilla Sponge Cake (1 kg),Cakes,4,3,-1,1,Hawwa Zeena,COMPLETED
+PB-20261222-0003,2026-12-23,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261221-0004,2026-12-22,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
+PB-20261220-0006,2026-12-21,Red Velvet Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261220-0005,2026-12-21,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
+PB-20261219-0005,2026-12-20,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
+PB-20261218-0004,2026-12-19,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
+PB-20261217-0005,2026-12-18,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261216-0012,2026-12-17,Custom Celebration Cake,Cakes,1,1,0,0,Ibrahim Naseer,COMPLETED
+PB-20261216-0006,2026-12-17,Red Velvet Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261216-0005,2026-12-17,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
+PB-20261215-0006,2026-12-16,Vanilla Sponge Cake (1 kg),Cakes,4,3,-1,1,Hawwa Zeena,COMPLETED
+PB-20261215-0005,2026-12-16,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261213-0004,2026-12-14,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
+PB-20261213-0003,2026-12-14,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261212-0004,2026-12-13,Red Velvet Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261212-0003,2026-12-13,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
+PB-20261211-0005,2026-12-12,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
+PB-20261210-0004,2026-12-11,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
+PB-20261209-0005,2026-12-10,Vanilla Sponge Cake (1 kg),Cakes,4,3,-1,1,Hawwa Zeena,COMPLETED
+PB-20261208-0005,2026-12-09,Red Velvet Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261208-0004,2026-12-09,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261207-0004,2026-12-08,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
+PB-20261206-0004,2026-12-07,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261205-0007,2026-12-06,Red Velvet Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
+PB-20261205-0006,2026-12-06,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
+PB-20261205-0005,2026-12-06,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
+PB-20261204-0004,2026-12-05,Custom Celebration Cake,Cakes,1,1,0,0,Ibrahim Naseer,COMPLETED
+PB-20261203-0006,2026-12-04,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
+PB-20261203-0005,2026-12-04,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261202-0006,2026-12-03,Red Velvet Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
 PB-20261202-0005,2026-12-03,Vanilla Sponge Cake (1 kg),Cakes,4,3,-1,1,Hawwa Zeena,COMPLETED
-PB-20261201-0005,2026-12-02,Red Velvet Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
 PB-20261201-0004,2026-12-02,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261130-0004,2026-12-01,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
-PB-20261129-0004,2026-11-30,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261128-0007,2026-11-29,Red Velvet Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
-PB-20261128-0006,2026-11-29,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
-PB-20261128-0005,2026-11-29,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
-PB-20261127-0004,2026-11-28,Custom Celebration Cake,Cakes,1,1,0,0,Ibrahim Naseer,COMPLETED
-PB-20261126-0006,2026-11-27,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
-PB-20261126-0005,2026-11-27,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261125-0006,2026-11-26,Red Velvet Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
-PB-20261125-0005,2026-11-26,Vanilla Sponge Cake (1 kg),Cakes,4,3,-1,1,Hawwa Zeena,COMPLETED
-PB-20261124-0004,2026-11-25,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261123-0005,2026-11-24,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
-PB-20261122-0003,2026-11-23,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
-PB-20261121-0006,2026-11-22,Red Velvet Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261121-0005,2026-11-22,Vanilla Sponge Cake (1 kg),Cakes,4,3,-1,1,Hawwa Zeena,COMPLETED
-PB-20261120-0006,2026-11-21,Vanilla Sponge Cake (1 kg),Cakes,4,3,-1,1,Hawwa Zeena,COMPLETED
-PB-20261120-0005,2026-11-21,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261119-0005,2026-11-20,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
-PB-20261118-0004,2026-11-19,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
-PB-20261117-0005,2026-11-18,Red Velvet Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
-PB-20261117-0004,2026-11-18,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
+PB-20261130-0005,2026-12-01,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
+PB-20261129-0003,2026-11-30,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
+PB-20261128-0006,2026-11-29,Red Velvet Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261128-0005,2026-11-29,Vanilla Sponge Cake (1 kg),Cakes,4,3,-1,1,Hawwa Zeena,COMPLETED
+PB-20261127-0006,2026-11-28,Vanilla Sponge Cake (1 kg),Cakes,4,3,-1,1,Hawwa Zeena,COMPLETED
+PB-20261127-0005,2026-11-28,Chocolate Fudge Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261126-0005,2026-11-27,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED
+PB-20261125-0004,2026-11-26,Vanilla Sponge Cake (1 kg),Cakes,4,4,0,0,Hawwa Zeena,COMPLETED
+PB-20261124-0005,2026-11-25,Red Velvet Cake (1 kg),Cakes,4,4,0,0,Ibrahim Naseer,COMPLETED
+PB-20261124-0004,2026-11-25,Chocolate Fudge Cake (1 kg),Cakes,4,3,-1,1,Ibrahim Naseer,COMPLETED

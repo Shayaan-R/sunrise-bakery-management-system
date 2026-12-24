@@ -2,7 +2,7 @@
 
 A web application for Sunrise Bakery's internal operations. It replaces paper forms and spreadsheets for products, ingredients, suppliers, production, customer orders, counter sales and reports.
 
-Systems Development group project, module UFCF7S-30-2.
+Systems Development group project, module UFCF7S-30-2. This is a practice project: the team details are sample content, and the code and documents were written with AI assistance.
 
 Built with Next.js 15 (TypeScript), MySQL 8, Prisma and shadcn/ui.
 
@@ -104,7 +104,6 @@ src/app/login, register    sign-in and customer registration
 src/components/            sidebar, shared form parts, shared layout parts
 src/components/ui/         shadcn/ui components
 tests/                     business-rule tests and the browser check
-docs/                      PROJECT_SUMMARY.md, briefs, diagrams, screenshots, reports
 ```
 
 ## Tests
@@ -114,7 +113,7 @@ npm run lint         # expect no errors
 npm run typecheck    # expect no errors
 ```
 
-### Business-rule tests (35 tests)
+### Business-rule tests (39 tests)
 
 The tests run against the separate database `sbms_test`, never the working data. They rebuild and reseed it each run. Tell them how to connect by setting `TEST_DATABASE_URL` (the same user and password as `.env`, but database `sbms_test`):
 
@@ -128,7 +127,7 @@ $env:TEST_DATABASE_URL="mysql://root:YOUR_MYSQL_PASSWORD@localhost:3306/sbms_tes
 TEST_DATABASE_URL="mysql://root:YOUR_MYSQL_PASSWORD@localhost:3306/sbms_test" npm test
 ```
 
-Expected: `Tests 35 passed (35)`. Without `TEST_DATABASE_URL` the tests try the MySQL user `sbms` with password `sbms`, which fails on most machines with an authentication error and then "No test files found".
+Expected: `Tests 39 passed (39)`. Without `TEST_DATABASE_URL` the tests try the MySQL user `sbms` with password `sbms`, which fails on most machines with an authentication error and then "No test files found".
 
 ### Browser check (optional)
 
@@ -136,10 +135,6 @@ Expected: `Tests 35 passed (35)`. Without `TEST_DATABASE_URL` the tests try the 
 
 ## Documents
 
-- `docs/PROJECT_SUMMARY.md` explains the whole project in plain language.
-- `docs/report/SBMS_Group_Report.docx` is the group report. Yellow highlights mark what the group still has to fill in.
-- `docs/report/Individual_Report_<Name>.docx` are the four individual report drafts, one per member.
-- `docs/TEAM.md` lists the members, their roles, the modules each owns and the sprint dates.
-- `docs/diagrams/build.py`, `docs/report/build_report.py` and `docs/report/build_individual_report.py` regenerate the diagrams and the reports.
+The reports, diagrams and screenshots are in the `docs` folder of the repository. The source code ZIP leaves that folder out.
 
 No real payments are processed. Prices are shown in MVR.

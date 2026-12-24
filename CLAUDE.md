@@ -34,7 +34,8 @@ python tests/ui_check.py           # browser check + report screenshots (app mus
 python tests/manual_evidence.py    # screenshots for the 24 manual test cases in the report (app must be running; reseed afterwards)
 python docs/diagrams/build.py      # regenerate every diagram from the schema and the services
 python docs/report/build_report.py # regenerate the group report from the template
-python docs/report/build_individual_report.py # regenerate the four individual report drafts
+python docs/report/build_individual_report.py # regenerate the four individual reports
+python docs/report/restyle_group_report.py # submission layout + fresh test screenshots for SBMS_Group_Report_Corrected.docx (hand-edited wording)
 ```
 
 Demo accounts (local only): `admin`, `manager`, `baker`, `sales`, `inventory`, `customer`, password `Bakery@123`.

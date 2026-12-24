@@ -1,3 +1,4 @@
+// Module owner: Shayaan Rasheed (25046929). Practice project, written with AI assistance.
 // Sample data for demonstration and testing.
 // It simulates 45 days of bakery activity (deliveries, production, counter sales, orders) so that every
 // stock balance agrees with its movement history, then checks that agreement before finishing.

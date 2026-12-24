@@ -1,7 +1,8 @@
+# Module owner: Ahmed Razan Ali Naseer (25046914). Practice project, written with AI assistance.
 """Screenshot evidence for the manual test cases in Chapter 6 of the group report.
 
-Each manual test was carried out by hand in the browser, following the steps in the report. This script repeats
-the same steps so that the screenshots can be taken again after a change, and records what each screen showed.
+This script follows the steps of each test case in the report through the real screens in a browser, takes the
+screenshots and records what each screen showed. It can be run again after a change.
 
   npm run db:seed && npm run dev                        (in one terminal)
   python tests/manual_evidence.py                       (in another terminal)
@@ -71,7 +72,7 @@ def main():
         browser = p.chromium.launch(channel=os.environ.get("SBMS_BROWSER") or None)
 
         def session(username=None, password=PASSWORD):
-            page = browser.new_context(viewport={"width": 1366, "height": 800}, accept_downloads=True).new_page()
+            page = browser.new_context(viewport={"width": 1366, "height": 800}, device_scale_factor=2, accept_downloads=True).new_page()
             page.on("console", lambda m: m.type == "error" and console_errors.append(f"{page.url.replace(BASE, '')}: {m.text[:200]}"))
             page.on("pageerror", lambda e: console_errors.append(f"{page.url.replace(BASE, '')}: {str(e)[:200]}"))
             if username:

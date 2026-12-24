@@ -1,3 +1,4 @@
+# Module owner: Ahmed Razan Ali Naseer (25046914). Practice project, written with AI assistance.
 """Browser check of the running application (Playwright, Python).
 
 Signs in as every role, opens every page, checks that pages outside a role are refused, runs the main

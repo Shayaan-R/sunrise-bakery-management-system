@@ -1,3 +1,4 @@
+// Module owner: Mohamed Shafie (25046932). Practice project, written with AI assistance.
 import type { BatchStatus, OrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { addDays, dayRange, isoDate, localDay, parseDate, RuleError, today } from "@/lib/utils";

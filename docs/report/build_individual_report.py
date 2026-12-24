@@ -10,8 +10,6 @@ from docx.enum.text import WD_COLOR_INDEX
 
 sys.path.insert(0, str(Path(__file__).parent))
 import style  # noqa: E402  (the house style shared with the group report)
-from docx.enum.text import WD_ALIGN_PARAGRAPH  # noqa: E402
-from docx.shared import Pt  # noqa: E402
 
 EXTRA = {'Shayaan Rasheed': {'attended': 30, 'team': 'Leading the group taught me that a plan only works if everyone understands it. In the first sprint I assumed the others would read the architecture notes; in practice they built faster once I walked each of them through one complete change, from the page to the service method.', 'problem': 'Three-week sprints were right for the modules, but Sprint 3 was tight because production depended on inventory work that finished late in Sprint 2.', 'diagram': 'Drawing the production activity diagram showed that the ingredient check is needed twice, when the batch is started and when it is finalised, before any code was written.', 'teamwork': "When Mohamed's inventory work ran late, we agreed the consume and usable method signatures in one meeting, so I could build production against them while he finished.", 'differently': 'If I did the project again, I would agree all the shared method signatures in the design phase, and spend more time pairing with each member at the start of Sprint 1.'}, 'Ismail Firushan Mohamed': {'attended': 29, 'team': "I learned that a small module still depends on everyone else. My counter sales screen could only be finished once product stock was being added by production, so I had to plan my work around Shayaan's and keep checking that our assumptions matched.", 'problem': 'I missed the test review on 23 November and sent my update in writing; it worked, but I lost the chance to discuss two walk-through issues in person.', 'diagram': 'The counter sale activity diagram made it clear that the sale, its items and the stock reduction must be saved together or not at all, which is how I built it.', 'teamwork': 'In Sprint 1 I asked in the Monday meeting how availability should be worked out instead of guessing; the label we agreed is now used on three screens.', 'differently': "If I did the project again, I would write my own tests while building each screen, and review another member's module during every sprint, not only at the end.", 'initiative': 'Initiatives. In the peer walk-through on 20 November I tested the customer orders module as Sales Staff and reported two unclear error messages, which Ahmed then reworded.'}, 'Mohamed Shafie': {'attended': 29, 'team': 'Inventory sat in the middle of the system, so I learned that being late on one part blocks others. Publishing a small working piece first, deliveries before adjustments, let production start earlier.', 'problem': 'Sprint 2 was the busiest sprint and my estimate was too optimistic; I missed the review on 7 September and sent my update in writing.', 'diagram': "The ER diagram helped me see that an ingredient's total must always equal the sum of its batches, which became test TC-28.", 'teamwork': 'When the report totals did not match at first, I asked Firushan how sales were recorded, and we found that collected orders also had to count as sales.', 'differently': 'If I did the project again, I would split my backlog items into smaller pieces so the group could see my progress earlier in each sprint.', 'initiative': 'Initiatives. I checked every report total against the recorded sales, orders and batches in the sample data before the Sprint 5 review.'}, 'Ahmed Razan Ali Naseer': {'attended': 30, 'team': 'As Scrum Master I learned that my main job was removing blockers, not tracking tasks. The meetings went best when they were short and every owner said what was blocking them.', 'problem': 'Testing was planned as a separate sprint at the end, which put a lot of work on me in November; testing each module in its own sprint would have spread it out.', 'diagram': 'Drawing the order fulfilment activity diagram exposed a missing path, cancelling an order after its products had been set aside, before any code was written for it.', 'teamwork': 'Writing the minutes the same day meant that when a decision was questioned later, such as when orders take stock, we could point to what had been agreed.', 'differently': 'If I did the project again, I would write the manual test cases for each module in the sprint that built it, and ask each owner to write the automated tests for their own rules.'}}
 
@@ -71,22 +69,11 @@ def build(m):
                 if part.startswith("[["):
                     run.font.highlight_color = WD_COLOR_INDEX.YELLOW
 
-    # Cover page in the house style: centred details, bold labels, 24 pt.
-    for _ in range(9):
-        doc.add_paragraph()
-    for label, value in [("Module Name: ", style.MODULE_NAME), ("Module Code: ", style.MODULE_CODE), ("Individual Report", " - Sunrise Bakery Management System"),
-                         ("Student Name: ", m["name"]), ("Student ID: ", m["id"])]:
-        p = doc.add_paragraph()
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.paragraph_format.space_after = Pt(0)
-        bold = p.add_run(label)
-        bold.bold, bold.font.size = True, Pt(24)
-        rest = p.add_run(value)
-        rest.font.size, rest.bold = Pt(24), label == "Individual Report"
-    note = doc.add_paragraph()
-    note.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    note.paragraph_format.space_before = Pt(24)
-    note.add_run("Mock project: names, dates, meetings and reflections are sample content.")
+    title = "Individual Reflective Report"
+    style.cover(doc, [("Module Name: ", style.MODULE_NAME, 14), ("Module Code: ", style.MODULE_CODE, 14),
+                      (f"{title} \u2013 {style.PROJECT}", "", 16), ("Group Number: ", style.GROUP, 14),
+                      ("Student Name: ", m["name"], 14), ("Student ID: ", m["id"], 14), ("Role: ", m["role"][0].upper() + m["role"][1:], 14),
+                      ("", style.PRACTICE_NOTE, 11)])
     doc.add_page_break()
 
     doc.add_heading("Attending team meetings", 1)
@@ -115,7 +102,8 @@ def build(m):
     write(x["differently"])
 
     out = Path(__file__).parent / f"Individual_Report_{m['name'].replace(' ', '_')}.docx"
-    style.apply(doc, "Individual Report", f"{m['name']} - {m['id']}")
+    style.apply(doc, "Reflective Report", f"{m['name']} - {m['id']}")
+    style.submission(doc, "Reflective Report", f"{m['name']} - {m['id']}")
     doc.save(out)
     words = sum(len(p.text.split()) for p in doc.paragraphs)
     print("written", out.name, "words", words)

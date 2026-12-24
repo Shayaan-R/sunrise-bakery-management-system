@@ -1,0 +1,30 @@
+SUNRISE BAKERY MANAGEMENT SYSTEM (SBMS): HOW TO START
+
+Practice project. Team details are sample content; written with AI assistance.
+
+You need Node.js 20 or newer and MySQL 8 (MariaDB 10.6+ also works).
+
+1. Create the database:
+     mysql -u root -p -e "CREATE DATABASE sbms"
+
+2. Copy .env.example to .env and put your MySQL user and password in it.
+   Set SESSION_SECRET to any long random text.
+
+3. In this folder, install the packages:
+     npm ci
+
+4. Load the data. Choose ONE:
+     a) From the database dump, if the database folder is here:
+          mysql -u root -p sbms -e "source database/sbms.sql"
+     b) From the program:
+          npm run setup
+
+5. Build and start:
+     npm run build
+     npm start
+
+6. Open http://localhost:3000 and sign in.
+     Accounts: admin, manager, baker, sales, inventory, customer
+     Password: Bakery@123
+
+README.md has troubleshooting help and how to run the tests.

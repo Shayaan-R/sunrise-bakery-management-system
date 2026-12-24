@@ -1,3 +1,4 @@
+// Module owner: Mohamed Shafie (25046932). Practice project, written with AI assistance.
 import Link from "next/link";
 import { AlertTriangle, CircleAlert } from "lucide-react";
 import type { MovementType } from "@prisma/client";

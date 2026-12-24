@@ -1,3 +1,4 @@
+// Module owner: Ismail Firushan Mohamed (25050143). Practice project, written with AI assistance.
 import { prisma } from "@/lib/db";
 import { requireUser, can } from "@/lib/auth";
 import { money } from "@/lib/utils";

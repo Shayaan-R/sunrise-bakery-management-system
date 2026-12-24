@@ -1,3 +1,4 @@
+// Module owner: Shayaan Rasheed (25046929). Practice project, written with AI assistance.
 "use client";
 
 // Client-side form helpers shared by every screen.

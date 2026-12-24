@@ -1,3 +1,4 @@
+// Module owner: Shayaan Rasheed (25046929). Practice project, written with AI assistance.
 // Small building blocks used by every page: header, tabs, filters, status badges, pager and stat cards.
 // They fix the look of the app in one place: page titles 24px, card titles 16px, body 14px, hints 12px,
 // everything left-aligned, actions on the right of the title they belong to, and 24px between blocks.
