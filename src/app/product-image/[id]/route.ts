@@ -1,4 +1,3 @@
-// Module owner: Ismail Firushan Mohamed (25050143). Practice project, written with AI assistance.
 import { prisma } from "@/lib/db";
 
 /** Serves a product photo. The address carries the photo's update time, so it can be cached for a long time. */

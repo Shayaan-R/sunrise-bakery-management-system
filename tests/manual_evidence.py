@@ -1,4 +1,3 @@
-# Module owner: Ahmed Razan Ali Naseer (25046914). Practice project, written with AI assistance.
 """Screenshot evidence for the manual test cases in Chapter 6 of the group report.
 
 This script follows the steps of each test case in the report through the real screens in a browser, takes the

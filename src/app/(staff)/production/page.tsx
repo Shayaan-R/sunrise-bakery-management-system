@@ -1,4 +1,3 @@
-// Module owner: Shayaan Rasheed (25046929). Practice project, written with AI assistance.
 import Link from "next/link";
 import type { BatchStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";

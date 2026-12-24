@@ -1,4 +1,3 @@
-// Module owner: Shayaan Rasheed (25046929). Practice project, written with AI assistance.
 import { PrismaClient, Prisma } from "@prisma/client";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };

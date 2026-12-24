@@ -1,4 +1,3 @@
-// Module owner: shared by all members. Practice project, written with AI assistance.
 "use server";
 
 // Server actions: the only way a form reaches the services.

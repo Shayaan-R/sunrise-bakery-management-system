@@ -1,4 +1,3 @@
-// Module owner: Mohamed Shafie (25046932). Practice project, written with AI assistance.
 import type { NextRequest } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { REPORTS, ReportService } from "@/services/ReportService";

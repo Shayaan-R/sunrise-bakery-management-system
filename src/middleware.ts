@@ -1,4 +1,3 @@
-// Module owner: Shayaan Rasheed (25046929). Practice project, written with AI assistance.
 import { NextResponse, type NextRequest } from "next/server";
 import { jwtVerify } from "jose";
 

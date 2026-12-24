@@ -1,4 +1,3 @@
-// Module owner: Ahmed Razan Ali Naseer (25046914). Practice project, written with AI assistance.
 import { execSync } from "child_process";
 
 /** Applies the migrations to the test database and loads the sample data before the tests run. */

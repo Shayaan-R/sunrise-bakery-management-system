@@ -1,4 +1,3 @@
-// Module owner: Ahmed Razan Ali Naseer (25046914). Practice project, written with AI assistance.
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { fmtDateTime, money } from "@/lib/utils";

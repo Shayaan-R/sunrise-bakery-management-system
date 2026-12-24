@@ -1,4 +1,3 @@
-// Module owner: Shayaan Rasheed (25046929). Practice project, written with AI assistance.
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";

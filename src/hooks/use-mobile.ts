@@ -1,4 +1,3 @@
-// Module owner: Shayaan Rasheed (25046929). Practice project, written with AI assistance.
 import * as React from "react"
 
 const MOBILE_BREAKPOINT = 768

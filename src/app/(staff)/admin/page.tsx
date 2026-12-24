@@ -1,4 +1,3 @@
-// Module owner: Shayaan Rasheed (25046929). Practice project, written with AI assistance.
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { ROLE_LABELS, dayRange, fmtDate, fmtDateTime } from "@/lib/utils";
