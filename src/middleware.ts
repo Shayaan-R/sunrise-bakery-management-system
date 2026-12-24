@@ -13,4 +13,4 @@ export async function middleware(req: NextRequest) {
   }
 }
 
-export const config = { matcher: ["/((?!login|register|_next|favicon.ico).*)"] };
+export const config = { matcher: ["/((?!login|register|_next|favicon.ico|icon.svg).*)"] };

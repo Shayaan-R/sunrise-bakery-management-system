@@ -4,12 +4,12 @@ graph [fontname="Helvetica", fontsize=11, bgcolor="white", pad=0.3];
  edge [fontname="Helvetica", fontsize=9];
 
 rankdir=LR; nodesep=0.18; ranksep=1.6; edge [arrowhead=none, color="#444444"];
-"Administrator" [shape=none, image="/home/claude/sbms/docs/diagrams/actor.png", labelloc=b, label="Administrator", height=1.5, imagepos=tc, fontsize=11];
-"Bakery Manager" [shape=none, image="/home/claude/sbms/docs/diagrams/actor.png", labelloc=b, label="Bakery Manager", height=1.5, imagepos=tc, fontsize=11];
-"Production Staff" [shape=none, image="/home/claude/sbms/docs/diagrams/actor.png", labelloc=b, label="Production Staff", height=1.5, imagepos=tc, fontsize=11];
-"Sales Staff" [shape=none, image="/home/claude/sbms/docs/diagrams/actor.png", labelloc=b, label="Sales Staff", height=1.5, imagepos=tc, fontsize=11];
-"Inventory Staff" [shape=none, image="/home/claude/sbms/docs/diagrams/actor.png", labelloc=b, label="Inventory Staff", height=1.5, imagepos=tc, fontsize=11];
-"Customer" [shape=none, image="/home/claude/sbms/docs/diagrams/actor.png", labelloc=b, label="Customer", height=1.5, imagepos=tc, fontsize=11];
+"Administrator" [shape=none, image="actor.png", labelloc=b, label="Administrator", height=1.5, imagepos=tc, fontsize=11];
+"Bakery Manager" [shape=none, image="actor.png", labelloc=b, label="Bakery Manager", height=1.5, imagepos=tc, fontsize=11];
+"Production Staff" [shape=none, image="actor.png", labelloc=b, label="Production Staff", height=1.5, imagepos=tc, fontsize=11];
+"Sales Staff" [shape=none, image="actor.png", labelloc=b, label="Sales Staff", height=1.5, imagepos=tc, fontsize=11];
+"Inventory Staff" [shape=none, image="actor.png", labelloc=b, label="Inventory Staff", height=1.5, imagepos=tc, fontsize=11];
+"Customer" [shape=none, image="actor.png", labelloc=b, label="Customer", height=1.5, imagepos=tc, fontsize=11];
 subgraph cluster_system { label="Sunrise Bakery Management System"; style=solid; color="#444444"; node [shape=ellipse, style=filled, fillcolor="#FFFFFF"];
 "Manage user accounts and roles";
 "Change system settings";

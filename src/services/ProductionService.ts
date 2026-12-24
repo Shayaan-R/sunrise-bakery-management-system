@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { prisma, nextReference, type Tx } from "@/lib/db";
+import { prisma, nextReference, transaction, type Tx } from "@/lib/db";
 import { assertCan, type Actor } from "@/lib/auth";
-import { RuleError, parseDate, qty, round3, today } from "@/lib/utils";
+import { RuleError, dayRange, isoDate, parseDate, qty, round3, today } from "@/lib/utils";
 import { InventoryService } from "./InventoryService";
 import { ProductService } from "./ProductService";
 
@@ -32,6 +32,8 @@ const completeSchema = z.object({
   })),
 });
 
+export type Demand = { productId: number; code: string; name: string; ordered: number; orders: number; inStock: number; toMake: number; shortfall: number };
+
 export type Requirement = { ingredientId: number; name: string; unit: string; required: number; available: number; shortfall: number };
 
 /** Recipes, daily production plans and batch recording. */
@@ -41,7 +43,7 @@ export class ProductionService {
     assertCan(actor, "recipes.manage");
     const d = recipeSchema.parse(input);
     if (new Set(d.lines.map((l) => l.ingredientId)).size !== d.lines.length) throw new RuleError("Each ingredient can appear only once in a recipe.");
-    await prisma.$transaction(async (tx) => {
+    await transaction(async (tx) => {
       await tx.recipe.updateMany({ where: { productId: d.productId, isActive: true }, data: { isActive: false } });
       await tx.recipe.create({ data: { productId: d.productId, name: d.name, standardYield: d.standardYield, ingredients: { create: d.lines } } });
     });
@@ -73,6 +75,36 @@ export class ProductionService {
     return [...totals.values()].map((t) => ({ ...t, shortfall: round3(Math.max(0, t.required - t.available)) })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /**
+   * Customer orders due for collection on a date that still need their products (Received, Confirmed or
+   * In Preparation), per product, against current product stock plus the batches on that date still to be made.
+   * Lets the manager plan production according to demand. Stock is shared with the counter, so it is a guide.
+   */
+  static async demandForDate(date: Date): Promise<Demand[]> {
+    const day = isoDate(date);
+    const [items, batches] = await Promise.all([
+      prisma.orderItem.findMany({
+        where: { order: { collectionAt: dayRange(day, day), status: { in: ["RECEIVED", "CONFIRMED", "IN_PREPARATION"] } } },
+        include: { product: true },
+      }),
+      prisma.productionBatch.findMany({ where: { productionDate: date, status: { in: ["PLANNED", "IN_PROGRESS"] } } }),
+    ]);
+    const rows = new Map<number, Demand & { orderIds: Set<number> }>();
+    for (const i of items) {
+      const r = rows.get(i.productId) ?? { productId: i.productId, code: i.product.code, name: i.product.name, ordered: 0, orders: 0, inStock: i.product.stockQty, toMake: 0, shortfall: 0, orderIds: new Set<number>() };
+      r.ordered += i.quantity;
+      r.orderIds.add(i.orderId);
+      rows.set(i.productId, r);
+    }
+    for (const b of batches) {
+      const r = rows.get(b.productId);
+      if (r) r.toMake += b.plannedQty;
+    }
+    return [...rows.values()]
+      .map(({ orderIds, ...r }) => ({ ...r, orders: orderIds.size, shortfall: Math.max(0, r.ordered - r.inStock - r.toMake) }))
+      .sort((a, b) => b.shortfall - a.shortfall || a.name.localeCompare(b.name));
+  }
+
   private static shortageMessage(short: Requirement[]) {
     return short.map((r) => `${r.name} needs ${qty(r.required)} ${r.unit}, only ${qty(r.available)} ${r.unit} available`).join("; ");
   }
@@ -83,7 +115,7 @@ export class ProductionService {
     const d = planSchema.parse(input);
     const productionDate = parseDate(d.productionDate);
     if (productionDate < today()) throw new RuleError("The production date cannot be in the past.");
-    return prisma.$transaction(async (tx) => {
+    return transaction(async (tx) => {
       const product = await tx.product.findUnique({ where: { id: d.productId }, include: { recipes: { where: { isActive: true } } } });
       if (!product?.isActive) throw new RuleError("Choose an active product.");
       const recipe = product.recipes[0];
@@ -100,7 +132,7 @@ export class ProductionService {
   /** Confirms that production of a planned batch starts. Refused while the estimated ingredients are short. */
   static async startBatch(actor: Actor, batchId: number) {
     assertCan(actor, "production.record");
-    await prisma.$transaction(async (tx) => {
+    await transaction(async (tx) => {
       const batch = await tx.productionBatch.findUniqueOrThrow({ where: { id: batchId } });
       if (batch.status !== "PLANNED") throw new RuleError("Only a planned batch can be started.");
       const short = (await ProductionService.estimate(tx, batch.recipeId, batch.plannedQty)).filter((r) => r.shortfall > 0);
@@ -117,7 +149,7 @@ export class ProductionService {
     assertCan(actor, "production.record");
     const d = completeSchema.parse(input);
     if (d.actualQty + d.wasteQty === 0) throw new RuleError("Enter the quantity produced or the quantity wasted.");
-    await prisma.$transaction(async (tx) => {
+    await transaction(async (tx) => {
       const batch = await tx.productionBatch.findUniqueOrThrow({ where: { id: d.batchId }, include: { recipe: { include: { ingredients: true } } } });
       if (batch.status !== "IN_PROGRESS") throw new RuleError("Start the batch before recording its output.");
       const recipeIds = batch.recipe.ingredients.map((i) => i.ingredientId);

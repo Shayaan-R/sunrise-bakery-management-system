@@ -7,12 +7,15 @@ user-interface flows, and saves the screenshots used in the project report.
   pip install playwright && playwright install chromium
   python tests/ui_check.py                              (in another terminal)
 
+Set SBMS_BROWSER=msedge (or chrome) to use an installed browser instead of Playwright's own Chromium.
+
 Results are written to tests/ui_results.json and screenshots to docs/screenshots/.
 Run npm run db:seed again afterwards, because the flows change the sample data.
 """
 import datetime
 import json
 import os
+import re
 from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("SBMS_URL", "http://localhost:3000")
@@ -23,19 +26,25 @@ INVENTORY = ["/inventory", "/inventory?tab=suppliers", "/inventory?tab=deliverie
 PRODUCTION = ["/production", "/production?tab=batches", "/production?tab=recipes"]
 REPORTS = ["/reports?tab=" + t for t in ["daily", "monthly", "best", "pending", "stock", "expiry", "production", "wastage", "deliveries"]]
 ADMIN = ["/admin", "/admin?tab=settings", "/admin?tab=audit"]
-SHOP = ["/shop", "/shop?tab=order", "/shop?tab=orders"]
-STAFF_ALL = ["/dashboard", "/products", "/products?tab=categories", *INVENTORY, *PRODUCTION, "/orders", "/sales", *REPORTS, *ADMIN]
+SHOP = ["/shop", "/shop?tab=orders"]
+STAFF_ALL = ["/dashboard", "/products", "/products?tab=categories", *INVENTORY, *PRODUCTION, "/orders", "/sales", "/sales/history", *REPORTS, *ADMIN]
 
 ROLES = {
     "admin": ("/dashboard", STAFF_ALL),
     "manager": ("/dashboard", [p for p in STAFF_ALL if not p.startswith("/admin")]),
     "baker": ("/production", ["/products", *PRODUCTION, "/orders"]),
-    "sales": ("/sales", ["/products", "/orders", "/sales"]),
+    "sales": ("/sales", ["/products", "/orders", "/sales", "/sales/history"]),
     "inventory": ("/inventory", ["/products", *INVENTORY]),
     "customer": ("/shop", SHOP),
 }
 results = []
 
+
+
+def choose(page, trigger, label):
+    """Pick an option in one of the app's dropdowns (shadcn Select): open it, then click the option."""
+    page.click(trigger)
+    page.get_by_role("option", name=label, exact=True).click()
 
 def record(test_id, scenario, expected, actual, passed):
     results.append({"id": test_id, "scenario": scenario, "expected": expected, "actual": actual, "result": "Pass" if passed else "Fail"})
@@ -49,13 +58,24 @@ def login(page, username, password=PASSWORD):
     page.click("button:has-text('Sign in')")
 
 
+def pick_date(page, trigger, day):
+    """Opens a DatePicker (shadcn Calendar) and clicks the day, given as YYYY-MM-DD."""
+    page.click(trigger)
+    for _ in range(24):
+        if page.locator(f"td[data-day='{day}']:not([data-outside]) button").count():
+            break
+        page.click("button[aria-label='Go to the Next Month']")
+    page.click(f"td[data-day='{day}']:not([data-outside]) button")
+
+
 def shot(page, name, panel=False):
     page.wait_for_timeout(400)
     if panel:  # a side panel is open: capture the window as it is
         page.screenshot(path=f"{SHOTS}/{name}.png")
         return
-    # Grow the window to the height of the page so the whole screen is captured as the user would see it.
+    # Grow the window to the height of the page (up to about one report page) so the screen is captured as the user would see it.
     height = page.evaluate("Math.max(900, document.querySelector('main') ? document.querySelector('main').scrollHeight + 60 : 900)")
+    height = min(height, 1300)  # longer pages are cut at about one report page; the rest of a long list adds nothing
     page.set_viewport_size({"width": 1440, "height": height})
     page.screenshot(path=f"{SHOTS}/{name}.png")
     page.set_viewport_size({"width": 1440, "height": 900})
@@ -69,7 +89,7 @@ def toast(page, text):
 def main():
     os.makedirs(SHOTS, exist_ok=True)
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(channel=os.environ.get("SBMS_BROWSER") or None)
 
         def session(username=None):
             page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
@@ -134,7 +154,7 @@ def main():
         page.click("button:has-text('Add product')")
         page.fill("#code", "TS-001")
         page.fill("#name", "Test Scone")
-        page.select_option("#categoryId", label="Pastries")
+        choose(page, "#categoryId", "Pastries")
         page.fill("#description", "Plain scone")
         page.fill("#sellingPrice", "-5")
         page.click("button:has-text('Save product')")
@@ -154,12 +174,17 @@ def main():
 
         # UI-07 insufficient stock on a planned batch
         page.goto(BASE + "/production")
-        page.click("tr:has-text('Chocolate Fudge Cake') >> text=Open")
-        page.wait_for_selector("text=Insufficient stock")
-        page.click("button:has-text('Start batch')")
-        message = toast(page, "Cannot start this batch")
+        row = page.locator("tr:has-text('Chocolate Fudge Cake')").first
+        row_start_disabled = row.locator("button:has-text('Start')").is_disabled()
+        row.locator("text=Open").click()
+        # Wait for the batch page itself: the plan page has its own "Insufficient stock for this plan" alert.
+        page.wait_for_url("**/production/*")
+        page.wait_for_selector("[role=alert]:has-text('Insufficient stock')")
+        warning = page.inner_text("[role=alert]:has-text('Insufficient stock')").replace("\n", " ")
+        page_start_disabled = page.locator("button:has-text('Start batch')").is_disabled()
         shot(page, "09b-batch-insufficient-stock")
-        record("UI-07", "Start a planned batch whose ingredients are short", "Warning on the batch page; start refused with the shortfall", message[:140], "Cannot start" in message)
+        record("UI-07", "Start a planned batch whose ingredients are short", "Batch flagged Insufficient; Start disabled on the plan and the batch page, with the shortfall shown",
+               warning[:140], row_start_disabled and page_start_disabled and "needs" in warning)
 
         # Finalise form on the batch that is in progress (screenshot only)
         page.goto(BASE + "/production")
@@ -180,17 +205,18 @@ def main():
 
         # UI-10 counter sale
         page.goto(BASE + "/sales")
-        row = page.locator("tr:has-text('White Sandwich Loaf')").first
-        before = int(row.locator("td").nth(2).inner_text())
-        page.select_option("[aria-label='Product 1']", index=[i for i, o in enumerate(page.locator("[aria-label='Product 1'] option").all_inner_texts()) if "White Sandwich Loaf" in o][0])
-        page.fill("[aria-label='Quantity 1']", "2")
-        page.wait_for_selector("text=Total: MVR 50.00")
+        tile = lambda: page.locator("button:has-text('White Sandwich Loaf')").first
+        in_stock = lambda: int(re.search(r"(\d+) in stock", tile().inner_text()).group(1))
+        before = in_stock()
+        tile().click()
+        tile().click()
+        page.wait_for_selector("text=Record sale MVR 50.00")
         shot(page, "12b-counter-sale-entry")
         page.click("button:has-text('Record sale')")
         message = toast(page, "recorded")
         page.wait_for_timeout(800)
-        after = int(page.locator("tr:has-text('White Sandwich Loaf')").first.locator("td").nth(2).inner_text())
-        record("UI-10", "Record a counter sale of 2 loaves", "Total MVR 50.00 from the current price; stock falls by 2", f"{message}; stock {before} to {after}", after == before - 2)
+        after = in_stock()
+        record("UI-10", "Record a counter sale of 2 loaves by tapping the product tile twice", "Total MVR 50.00 from the current price; stock falls by 2", f"{message}; stock {before} to {after}", after == before - 2)
 
         # Order page with history, as the manager sees it
         page = session("manager")
@@ -201,12 +227,10 @@ def main():
         # UI-11 customer places a special order
         page = session("customer")
         shot(page, "14-customer-shop")
-        page.goto(BASE + "/shop?tab=order")
-        when = (datetime.datetime.now() + datetime.timedelta(days=3)).replace(hour=15, minute=0).strftime("%Y-%m-%dT%H:%M")
-        page.fill("#collectionAt", when)
-        options = page.locator("[aria-label='Product 1'] option").all_inner_texts()
-        page.select_option("[aria-label='Product 1']", index=[i for i, o in enumerate(options) if "Custom Celebration Cake" in o][0])
-        page.fill("[aria-label='Quantity 1']", "1")
+        when = (datetime.date.today() + datetime.timedelta(days=3)).isoformat()
+        page.click("button:has-text('Custom Celebration Cake')")
+        pick_date(page, "#collectionAt", when)
+        choose(page, "#collectionAtTime", "15:00")
         page.click("[role=checkbox]")
         page.fill("#cakeSize", "1 kg, round")
         page.fill("#flavour", "Vanilla")
@@ -227,7 +251,7 @@ def main():
 
         # UI-12 customer access switched off
         page.goto(BASE + "/admin?tab=settings")
-        page.select_option("#customerAccess", "false")
+        choose(page, "#customerAccess", "Off")
         page.click("button:has-text('Save settings')")
         toast(page, "Settings saved")
         other = session()
@@ -236,7 +260,7 @@ def main():
         other.goto(BASE + "/register")
         unavailable = other.locator("text=Online ordering is currently unavailable").count() == 1
         shot(other, "18b-customer-access-off")
-        page.select_option("#customerAccess", "true")
+        choose(page, "#customerAccess", "On")
         page.click("button:has-text('Save settings')")
         toast(page, "Settings saved")
         record("UI-12", "Administrator switches customer access off", "Customer sign-in refused and registration closed", "Customer access is currently switched off.", unavailable)

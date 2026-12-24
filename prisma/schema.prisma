@@ -1,5 +1,5 @@
 // Sunrise Bakery Management System (SBMS) - database design.
-// The 17 tables suggested by the case study, plus audit_logs and system_settings.
+// The 17 tables suggested by the case study, plus audit_logs, system_settings and product_images.
 
 generator client {
   provider = "prisma-client-js"
@@ -61,13 +61,13 @@ model User {
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at")
 
-  customer    Customer?
-  deliveries  IngredientDelivery[]
-  batches     ProductionBatch[]
-  movements   StockMovement[]
-  orders      CustomerOrder[]
-  sales       Sale[]
-  auditLogs   AuditLog[]
+  customer   Customer?
+  deliveries IngredientDelivery[]
+  batches    ProductionBatch[]
+  movements  StockMovement[]
+  orders     CustomerOrder[]
+  sales      Sale[]
+  auditLogs  AuditLog[]
 
   @@map("users")
 }
@@ -81,17 +81,20 @@ model ProductCategory {
 }
 
 model Product {
-  id           Int      @id @default(autoincrement())
-  code         String   @unique @db.VarChar(20)
-  name         String   @db.VarChar(100)
-  categoryId   Int      @map("category_id")
-  description  String   @db.VarChar(500)
-  sellingPrice Decimal  @map("selling_price") @db.Decimal(10, 2)
-  stockQty     Int      @default(0) @map("stock_qty")
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at")
+  id             Int       @id @default(autoincrement())
+  code           String    @unique @db.VarChar(20)
+  name           String    @db.VarChar(100)
+  categoryId     Int       @map("category_id")
+  description    String    @db.VarChar(500)
+  sellingPrice   Decimal   @map("selling_price") @db.Decimal(10, 2)
+  stockQty       Int       @default(0) @map("stock_qty")
+  isActive       Boolean   @default(true) @map("is_active")
+  // Set when the product has a photo; also used in the image address so browsers fetch a changed photo.
+  imageUpdatedAt DateTime? @map("image_updated_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
 
   category   ProductCategory   @relation(fields: [categoryId], references: [id])
+  image      ProductImage?
   recipes    Recipe[]
   batches    ProductionBatch[]
   orderItems OrderItem[]
@@ -101,6 +104,17 @@ model Product {
   @@index([name])
   @@index([categoryId, isActive])
   @@map("products")
+}
+
+/// A product photo, kept apart from products so lists never load the image bytes.
+model ProductImage {
+  productId Int    @id @map("product_id")
+  mimeType  String @map("mime_type") @db.VarChar(30)
+  data      Bytes  @db.MediumBlob
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_images")
 }
 
 model Supplier {

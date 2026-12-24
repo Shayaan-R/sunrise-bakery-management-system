@@ -5,6 +5,8 @@
 
 import { PrismaClient, type MovementType, type OrderStatus, type PaymentMethod, type Role, type BatchStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import fs from "fs";
+import path from "path";
 
 const prisma = new PrismaClient();
 const DEMO_PASSWORD = "Bakery@123";
@@ -322,7 +324,7 @@ async function main() {
   for (const [id, q] of stock) if (q < 0) throw new Error(`Seed error: negative stock for ${PRODUCTS[id - 1][1]}`);
 
   // Empty the tables, children first, and restart the id counters.
-  const tables = ["audit_logs", "sale_items", "sales", "order_items", "customer_orders", "customers", "stock_movements", "production_ingredient_usage", "production_batches", "recipe_ingredients", "recipes", "ingredient_batches", "ingredient_deliveries", "ingredients", "suppliers", "products", "product_categories", "system_settings", "users"];
+  const tables = ["product_images", "audit_logs", "sale_items", "sales", "order_items", "customer_orders", "customers", "stock_movements", "production_ingredient_usage", "production_batches", "recipe_ingredients", "recipes", "ingredient_batches", "ingredient_deliveries", "ingredients", "suppliers", "products", "product_categories", "system_settings", "users"];
   await prisma.$executeRawUnsafe("SET FOREIGN_KEY_CHECKS = 0");
   for (const t of tables) await prisma.$executeRawUnsafe(`TRUNCATE TABLE \`${t}\``);
   await prisma.$executeRawUnsafe("SET FOREIGN_KEY_CHECKS = 1");
@@ -337,6 +339,18 @@ async function main() {
       { id: PRODUCTS.length + 1, code: "PS-005", name: "Almond Tart", categoryId: 3, sellingPrice: 45, description: "Shortcrust tart with almond cream. No longer produced.", stockQty: 0, isActive: false, createdAt: at(-DAYS - 5, 9) },
     ],
   });
+  // Product photos: prisma/seed-images/<product code>.jpg (or .png, .webp), where a file exists.
+  const imageDir = path.join(process.cwd(), "prisma", "seed-images");
+  const imageFiles = fs.existsSync(imageDir) ? fs.readdirSync(imageDir) : [];
+  const products = await prisma.product.findMany({ select: { id: true, code: true } });
+  for (const product of products) {
+    const file = imageFiles.find((f) => path.parse(f).name.toUpperCase() === product.code);
+    if (!file) continue;
+    const mimeType = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" }[path.extname(file).toLowerCase()];
+    if (!mimeType) continue;
+    await prisma.productImage.create({ data: { productId: product.id, mimeType, data: new Uint8Array(fs.readFileSync(path.join(imageDir, file))) } });
+    await prisma.product.update({ where: { id: product.id }, data: { imageUpdatedAt: at(-DAYS - 5, 9) } });
+  }
   await prisma.supplier.createMany({ data: SUPPLIERS.map(([name, contactPerson, phone, email, address], i) => ({ id: i + 1, name, contactPerson, phone, email, address })) });
   await prisma.ingredient.createMany({ data: INGREDIENTS.map(([code, name, unit, supplierId], i) => ({ id: i + 1, code, name, unit, supplierId, currentQty: ingQty.get(i + 1)!, reorderLevel: reorder(i + 1) })) });
   await prisma.recipe.createMany({ data: PRODUCTS.map((p, i) => ({ id: i + 1, productId: i + 1, name: `${p[1]} standard recipe`, standardYield: p[5], createdAt: at(-DAYS - 5, 9) })) });

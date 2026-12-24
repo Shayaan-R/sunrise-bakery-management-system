@@ -118,6 +118,10 @@ export async function receiveDelivery(fd: FormData) {
   });
 }
 
+export async function writeOffProduct(fd: FormData) {
+  return run(async (actor) => `Written off. Reference ${await ProductService.writeOff(actor, fields(fd))}.`);
+}
+
 export async function adjustStock(fd: FormData) {
   return run(async (actor) => {
     await InventoryService.adjustStock(actor, fields(fd));
@@ -180,6 +184,13 @@ export async function setItemPrepared(fd: FormData) {
   });
 }
 
+export async function prepareAllItems(fd: FormData) {
+  return run(async (actor) => {
+    const count = await OrderService.prepareAll(actor, Number(fd.get("id")));
+    return count ? `${count} item(s) confirmed as prepared.` : "Every item was already prepared.";
+  });
+}
+
 export async function changeOrderStatus(fd: FormData) {
   return run(async (actor) => {
     await OrderService.changeStatus(actor, Number(fd.get("id")), String(fd.get("status")) as OrderStatus);
@@ -203,6 +214,20 @@ export async function recordSale(fd: FormData) {
 }
 
 // Administration
+export async function changePassword(fd: FormData) {
+  return run(async (actor) => {
+    await AdminService.changePassword(actor, fields(fd));
+    return "Password changed.";
+  });
+}
+
+export async function saveCustomer(fd: FormData) {
+  return run(async (actor) => {
+    await AdminService.saveCustomer(actor, fields(fd));
+    return "Customer account saved.";
+  });
+}
+
 export async function saveUser(fd: FormData) {
   return run(async (actor) => {
     await AdminService.saveUser(actor, fields(fd));

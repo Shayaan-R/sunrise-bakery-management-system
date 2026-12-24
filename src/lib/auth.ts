@@ -18,6 +18,7 @@ export const PERMISSIONS = {
   "products.view": ["ADMIN", "MANAGER", "PRODUCTION", "SALES", "INVENTORY"],
   "products.manage": ["ADMIN", "MANAGER"],
   "products.changePrice": ["ADMIN", "MANAGER"],
+  "products.writeOff": ["ADMIN", "MANAGER"],
   "inventory.view": ["ADMIN", "MANAGER", "INVENTORY"],
   "suppliers.manage": ["ADMIN", "MANAGER"],
   "ingredients.manage": ["ADMIN", "MANAGER", "INVENTORY"],
@@ -33,6 +34,7 @@ export const PERMISSIONS = {
   "orders.cancel": ["ADMIN", "MANAGER"],
   "sales.record": ["ADMIN", "MANAGER", "SALES"],
   "admin.manage": ["ADMIN"],
+  "account.changePassword": ["ADMIN", "MANAGER", "PRODUCTION", "SALES", "INVENTORY", "CUSTOMER"],
   "shop.use": ["CUSTOMER"],
 } as const satisfies Record<string, readonly Role[]>;
 

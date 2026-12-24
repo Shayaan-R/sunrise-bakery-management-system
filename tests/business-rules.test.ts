@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { can, type Actor } from "@/lib/auth";
-import { addDays, isoDate, today } from "@/lib/utils";
+import { addDays, isoDate, parseDate, today } from "@/lib/utils";
 import { AdminService } from "@/services/AdminService";
 import { ProductService } from "@/services/ProductService";
 import { InventoryService } from "@/services/InventoryService";
@@ -430,6 +430,207 @@ describe("Reports and data integrity", () => {
       const moved = await prisma.stockMovement.aggregate({ where: { productId: p.id }, _sum: { quantity: true } });
       expect(Number(moved._sum.quantity ?? 0), p.name).toBe(p.stockQty);
       expect(p.stockQty).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
+describe("Rules added with the touch-friendly screens", () => {
+  const jpeg = (bytes: number) => new File([new Uint8Array(bytes).fill(255)], "photo.jpg", { type: "image/jpeg" });
+  const fields = async (id: number) => {
+    const p = await prisma.product.findUniqueOrThrow({ where: { id } });
+    return { id, code: p.code, name: p.name, categoryId: p.categoryId, description: p.description, sellingPrice: Number(p.sellingPrice) };
+  };
+
+  test("TC-29 A product photo must be a JPEG, PNG or WebP of 2 MB or less; it can be replaced and removed", async () => {
+    const id = await product();
+    await expect(ProductService.saveProduct(manager, { ...(await fields(id)), image: new File(["hello"], "notes.txt", { type: "text/plain" }) })).rejects.toThrow("JPEG, PNG or WebP");
+    await expect(ProductService.saveProduct(manager, { ...(await fields(id)), image: jpeg(2 * 1024 * 1024 + 1) })).rejects.toThrow("2 MB");
+    expect(await prisma.productImage.count({ where: { productId: id } })).toBe(0);
+
+    await ProductService.saveProduct(manager, { ...(await fields(id)), image: jpeg(1000) });
+    const saved = await prisma.product.findUniqueOrThrow({ where: { id }, include: { image: true } });
+    expect(saved.image?.mimeType).toBe("image/jpeg");
+    expect(saved.image?.data.length).toBe(1000);
+    expect(saved.imageUpdatedAt).not.toBeNull();
+
+    // Saving without a new file keeps the photo; removeImage takes it away.
+    await ProductService.saveProduct(manager, { ...(await fields(id)), image: new File([], "") });
+    expect(await prisma.productImage.count({ where: { productId: id } })).toBe(1);
+    await ProductService.saveProduct(manager, { ...(await fields(id)), removeImage: "on" });
+    expect(await prisma.productImage.count({ where: { productId: id } })).toBe(0);
+    expect((await prisma.product.findUniqueOrThrow({ where: { id } })).imageUpdatedAt).toBeNull();
+  });
+
+  test("TC-30 The photo address returns the stored image, or Not Found when the product has none", async () => {
+    const { GET } = await import("@/app/product-image/[id]/route");
+    const id = await product();
+    const get = () => GET(new Request("http://localhost/product-image/" + id), { params: Promise.resolve({ id: String(id) }) });
+    expect((await get()).status).toBe(404);
+    await ProductService.saveProduct(manager, { ...(await fields(id)), image: jpeg(500) });
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("image/jpeg");
+    expect((await res.arrayBuffer()).byteLength).toBe(500);
+  });
+
+  test("TC-31 Mark all items prepared works only while the order is In Preparation, and then allows Ready for Collection", async () => {
+    const a = await product(10, 5);
+    const b = await product(12, 5);
+    const created = await OrderService.createOrder(sales, { customerName: "Test Customer", customerPhone: "7000001", collectionAt: future(2), lines: [{ productId: a, quantity: 1 }, { productId: b, quantity: 2 }] });
+    await expect(OrderService.prepareAll(sales, created.id)).rejects.toThrow("In Preparation");
+    await OrderService.changeStatus(sales, created.id, "CONFIRMED");
+    await OrderService.changeStatus(sales, created.id, "IN_PREPARATION");
+    await expect(OrderService.prepareAll(inventory, created.id)).rejects.toThrow();
+    expect(await OrderService.prepareAll(sales, created.id)).toBe(2);
+    expect(await prisma.orderItem.count({ where: { orderId: created.id, prepared: false } })).toBe(0);
+    await OrderService.changeStatus(sales, created.id, "READY_FOR_COLLECTION");
+    expect([await stockOf(a), await stockOf(b)]).toEqual([4, 3]);
+  });
+
+  test("TC-32 Writing off unsold products takes them out of stock as waste, with a reason, and is audited and reported", async () => {
+    const id = await product(10, 8);
+    const writeOff = { productId: id, quantity: 3, reason: "Unsold at closing" };
+    await expect(ProductService.writeOff(sales, writeOff)).rejects.toThrow("Access denied");
+    await expect(ProductService.writeOff(manager, { ...writeOff, reason: "" })).rejects.toThrow();
+    await expect(ProductService.writeOff(manager, { ...writeOff, quantity: 9 })).rejects.toThrow("9 needed, 8 available");
+    expect(await stockOf(id)).toBe(8);
+
+    const reference = await ProductService.writeOff(manager, writeOff);
+    expect(reference).toMatch(/^WO-\d{8}-\d{4}$/);
+    expect(await stockOf(id)).toBe(5);
+    const movement = await prisma.stockMovement.findFirstOrThrow({ where: { reference } });
+    expect([movement.type, Number(movement.quantity), Number(movement.balanceAfter), movement.reason]).toEqual(["WASTE", -3, 5, "Unsold at closing"]);
+    expect(await prisma.auditLog.count({ where: { action: "STOCK_WRITTEN_OFF", entityId: id } })).toBe(1);
+    const report = await ReportService.wastage({ from: day(0), to: day(0) });
+    expect(report.productWriteOffs.some((m) => m.reference === reference)).toBe(true);
+  });
+
+  test("TC-33 The production plan shows open customer orders due on its date against stock and batches still to be made", async () => {
+    const id = await product(10, 4);
+    const date = day(3);
+    const due = (quantity: number) => OrderService.createOrder(sales, { customerName: "Test Customer", customerPhone: "7000001", collectionAt: `${date}T10:00`, lines: [{ productId: id, quantity }] });
+    await due(6);
+    const cancelled = await due(50);
+    await OrderService.cancel(manager, cancelled.id, "Customer changed their mind");
+    const row = async () => (await ProductionService.demandForDate(parseDate(date))).find((d) => d.productId === id);
+
+    expect(await row()).toMatchObject({ ordered: 6, orders: 1, inStock: 4, toMake: 0, shortfall: 2 });
+    await ProductionService.saveRecipe(manager, { productId: id, name: "Test recipe", standardYield: 10, lines: [{ ingredientId: await ingredient(), quantity: 1 }] });
+    await ProductionService.planBatch(manager, { productId: id, plannedQty: 5, productionDate: date, staffId: baker.id });
+    expect(await row()).toMatchObject({ ordered: 6, toMake: 5, shortfall: 0 });
+  });
+  test("TC-34 Staff and customers change their own password; the current password is checked first", async () => {
+    const asActor = (u: { id: number; role: Actor["role"]; fullName: string }): Actor => ({ id: u.id, role: u.role, name: u.fullName });
+    await AdminService.saveUser(admin, { username: "t.pass", fullName: "Password Tester", role: "SALES", password: "Secret#2026", isActive: "true" });
+    const staff = asActor(await prisma.user.findUniqueOrThrow({ where: { username: "t.pass" } }));
+    await expect(AdminService.changePassword(staff, { currentPassword: "wrong-password", newPassword: "NewSecret#1", confirmPassword: "NewSecret#1" })).rejects.toThrow(/current password is not correct/);
+    await expect(AdminService.changePassword(staff, { currentPassword: "Secret#2026", newPassword: "NewSecret#1", confirmPassword: "Different#1" })).rejects.toThrow(/do not match/);
+    await expect(AdminService.changePassword(staff, { currentPassword: "Secret#2026", newPassword: "short", confirmPassword: "short" })).rejects.toThrow(/at least 8/);
+    await expect(AdminService.changePassword(staff, { currentPassword: "Secret#2026", newPassword: "Secret#2026", confirmPassword: "Secret#2026" })).rejects.toThrow(/different from the current/);
+
+    await AdminService.changePassword(staff, { currentPassword: "Secret#2026", newPassword: "NewSecret#1", confirmPassword: "NewSecret#1" });
+    await expect(AdminService.login({ username: "t.pass", password: "Secret#2026" })).rejects.toThrow(/Incorrect username or password/);
+    expect((await AdminService.login({ username: "t.pass", password: "NewSecret#1" })).id).toBe(staff.id);
+    expect(await prisma.auditLog.count({ where: { action: "PASSWORD_CHANGED", entityId: staff.id } })).toBe(1);
+
+    const shopper = await AdminService.registerCustomer({ fullName: "Password Customer", phone: "7333444", username: "t.shopper", password: "Secret#2026" });
+    await AdminService.changePassword(shopper, { currentPassword: "Secret#2026", newPassword: "Shopper#2026", confirmPassword: "Shopper#2026" });
+    expect((await AdminService.login({ username: "t.shopper", password: "Shopper#2026" })).role).toBe("CUSTOMER");
+  });
+
+  test("TC-35 The administrator edits customer accounts, including walk-in customers without an online account", async () => {
+    const shopper = await AdminService.registerCustomer({ fullName: "Edit Customer", phone: "7555666", username: "t.edit", password: "Secret#2026" });
+    const record = await prisma.customer.findUniqueOrThrow({ where: { userId: shopper.id } });
+    const edit = { id: record.id, name: "Edited Customer", phone: "7555667", email: "edited@example.com", username: "t.edited", isActive: "true", password: "" };
+    await expect(AdminService.saveCustomer(manager, edit)).rejects.toThrow("Access denied");
+    await prisma.customer.upsert({ where: { phone: "7999000" }, create: { name: "Walk-in Tester", phone: "7999000" }, update: {} });
+    await expect(AdminService.saveCustomer(admin, { ...edit, phone: "7999000" })).rejects.toThrow(/already has that phone number/);
+    await expect(AdminService.saveCustomer(admin, { ...edit, username: "admin" })).rejects.toThrow(/already taken/);
+
+    await AdminService.saveCustomer(admin, { ...edit, isActive: "false", password: "Reset#2026" });
+    const after = await prisma.customer.findUniqueOrThrow({ where: { id: record.id }, include: { user: true } });
+    expect([after.name, after.phone, after.email, after.user?.username, after.user?.fullName, after.user?.isActive]).toEqual(["Edited Customer", "7555667", "edited@example.com", "t.edited", "Edited Customer", false]);
+    await expect(AdminService.login({ username: "t.edited", password: "Reset#2026" })).rejects.toThrow(/deactivated/);
+    await AdminService.saveCustomer(admin, { ...edit, isActive: "true" });
+    expect((await AdminService.login({ username: "t.edited", password: "Reset#2026" })).id).toBe(shopper.id);
+    expect(await prisma.auditLog.count({ where: { action: "CUSTOMER_UPDATED", entityId: record.id } })).toBe(2);
+
+    const walkIn = await prisma.customer.findUniqueOrThrow({ where: { phone: "7999000" } });
+    await AdminService.saveCustomer(admin, { id: walkIn.id, name: "Walk-in Renamed", phone: "7999000", email: "" });
+    expect((await prisma.customer.findUniqueOrThrow({ where: { id: walkIn.id } })).name).toBe("Walk-in Renamed");
+  });
+});
+
+describe("Simultaneous use and sign-in protection", () => {
+  test("TC-36 Two tills selling the last item at the same moment: exactly one sale succeeds and stock never goes below zero", async () => {
+    const prod = await product(15, 1);
+    const sell = () => SalesService.recordSale(sales, { paymentMethod: "CASH", lines: [{ productId: prod, quantity: 1 }] });
+    const results = await Promise.allSettled([sell(), sell()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const refused = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+    expect(String(refused.reason.message)).toMatch(/Not enough Test product \d+ in stock: 1 needed, 0 available/);
+    expect(await stockOf(prod)).toBe(0);
+    expect(await prisma.stockMovement.count({ where: { productId: prod, type: "SALE" } })).toBe(1);
+
+    // The same for ingredients: two adjustments that together need more than is there.
+    const ing = await ingredient();
+    await deliver(ing, 5);
+    const take = (reason: string) => InventoryService.adjustStock(inventory, { ingredientId: ing, direction: "DECREASE", quantity: 4, reason });
+    const used = await Promise.allSettled([take("Counted short, first"), take("Counted short, second")]);
+    expect(used.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await qtyOf(ing)).toBe(1);
+    const left = await prisma.ingredientBatch.aggregate({ where: { ingredientId: ing }, _sum: { quantityRemaining: true } });
+    expect(Number(left._sum.quantityRemaining)).toBe(1);
+  });
+
+  test("TC-37 Sales recorded at the same moment all get different references, and the database itself refuses negative stock", async () => {
+    const prod = await product(5, 20);
+    const sold = await Promise.all(Array.from({ length: 5 }, () => SalesService.recordSale(sales, { paymentMethod: "CARD", lines: [{ productId: prod, quantity: 2 }] })));
+    expect(new Set(sold.map((s) => s.reference)).size).toBe(5);
+    expect(await stockOf(prod)).toBe(10);
+    // Even a direct update that bypasses the services is refused by the CHECK constraint.
+    await expect(prisma.product.update({ where: { id: prod }, data: { stockQty: -1 } })).rejects.toThrow();
+    expect(await stockOf(prod)).toBe(10);
+  });
+
+  test("TC-38 Five wrong passwords lock the account for 15 minutes; the tries are audited and the lock ends by itself", async () => {
+    await AdminService.saveUser(admin, { username: "t.lock", fullName: "Lock Tester", role: "SALES", isActive: "true", password: "Right#2026" });
+    const staff = await prisma.user.findUniqueOrThrow({ where: { username: "t.lock" } });
+    for (let i = 0; i < 5; i++) await expect(AdminService.login({ username: "t.lock", password: "Wrong#2026" })).rejects.toThrow("Incorrect username or password.");
+    await expect(AdminService.login({ username: "t.lock", password: "Right#2026" })).rejects.toThrow(/locked until/);
+    expect(await prisma.auditLog.count({ where: { action: "SIGN_IN_FAILED", entityId: staff.id } })).toBe(5);
+
+    // Fifteen minutes later the lock has ended.
+    await prisma.auditLog.updateMany({ where: { action: "SIGN_IN_FAILED", entityId: staff.id }, data: { createdAt: new Date(Date.now() - 16 * 60_000) } });
+    expect((await AdminService.login({ username: "t.lock", password: "Right#2026" })).id).toBe(staff.id);
+
+    // A successful sign-in starts the count again, so four more wrong tries do not lock it.
+    await expect(AdminService.login({ username: "t.lock", password: "Wrong#2026" })).rejects.toThrow("Incorrect");
+    expect((await AdminService.login({ username: "t.lock", password: "Right#2026" })).id).toBe(staff.id);
+    for (let i = 0; i < 4; i++) await expect(AdminService.login({ username: "t.lock", password: "Wrong#2026" })).rejects.toThrow("Incorrect");
+    expect((await AdminService.login({ username: "t.lock", password: "Right#2026" })).id).toBe(staff.id);
+    expect(await prisma.auditLog.count({ where: { action: "SIGNED_IN", entityId: staff.id } })).toBe(2);
+  });
+  test("TC-39 Reports download as CSV with the same figures as the screen, and typed text cannot run as a spreadsheet formula", async () => {
+    const id = await product(12.5, 10);
+    await SalesService.recordSale(sales, { paymentMethod: "CASH", lines: [{ productId: id, quantity: 2 }] });
+    const filter = ReportService.filter("daily", {});
+    const csv = await ReportService.csv("daily", filter);
+    expect(csv.filename).toBe(`daily-report-${day(0)}.csv`);
+    const lines = csv.text.trim().split("\r\n");
+    expect(lines[0]).toBe("Sunrise Bakery: Daily Sales report");
+    expect(lines[3]).toBe("Date,Units sold,Counter sales,Collected orders,Total sales");
+    const screen = await ReportService.sales(filter, "day");
+    const todayRow = lines.find((l) => l.startsWith(screen[0].period))!.split(",");
+    expect(todayRow.map(Number).slice(1)).toEqual([screen[0].units, screen[0].counter, screen[0].orders, screen[0].total].map((n) => Math.round(n * 100) / 100));
+    expect(lines.length - 4).toBe(screen.length);
+
+    await ProductService.writeOff(manager, { productId: id, quantity: 1, reason: '=HYPERLINK("x"), dropped, "squashed"' });
+    const wastage = (await ReportService.csv("wastage", ReportService.filter("wastage", {}))).text;
+    expect(wastage).toContain('"\'=HYPERLINK(""x""), dropped, ""squashed"""');
+    expect(wastage).toContain("Finished products written off");
+    for (const tab of ["monthly", "best", "pending", "stock", "expiry", "production", "deliveries"]) {
+      expect((await ReportService.csv(tab, ReportService.filter(tab, {}))).text.split("\r\n")[0]).toMatch(/^Sunrise Bakery: .+ report$/);
     }
   });
 });

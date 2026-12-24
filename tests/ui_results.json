@@ -24,14 +24,14 @@
     "id": "UI-04",
     "scenario": "Every page and tab opens for every role allowed to use it",
     "expected": "All pages load with no error",
-    "actual": "64 page loads, 0 browser errors",
+    "actual": "66 page loads, 0 browser errors",
     "result": "Pass"
   },
   {
     "id": "UI-05",
     "scenario": "Pages outside a role are refused",
     "expected": "Access-denied page (customers are sent back to the shop)",
-    "actual": "101 refused requests",
+    "actual": "99 refused requests",
     "result": "Pass"
   },
   {
@@ -44,8 +44,8 @@
   {
     "id": "UI-07",
     "scenario": "Start a planned batch whose ingredients are short",
-    "expected": "Warning on the batch page; start refused with the shortfall",
-    "actual": "Cannot start this batch: Cocoa powder needs 4 kg, only 2.3 kg available; Whipping cream needs 10 L, only 3.8 L available.",
+    "expected": "Batch flagged Insufficient; Start disabled on the plan and the batch page, with the shortfall shown",
+    "actual": "Insufficient stock Cocoa powder needs 4 kg, only 2.3 kg available; Whipping cream needs 10 L, only 3.8 L available. This batch cannot be sta",
     "result": "Pass"
   },
   {
@@ -64,16 +64,16 @@
   },
   {
     "id": "UI-10",
-    "scenario": "Record a counter sale of 2 loaves",
+    "scenario": "Record a counter sale of 2 loaves by tapping the product tile twice",
     "expected": "Total MVR 50.00 from the current price; stock falls by 2",
-    "actual": "Sale SALE-20261201-0003 recorded.; stock 29 to 27",
+    "actual": "Sale SALE-20261217-0003 recorded.; stock 29 to 27",
     "result": "Pass"
   },
   {
     "id": "UI-11",
     "scenario": "A customer submits a special cake order and views its status",
     "expected": "Order listed under My Orders with status Received",
-    "actual": "ORD-20261201-0001 01 Dec 2026, 01:31 04 Dec 2026, 15:00 1 x Custom Celebration Cake Special order: 1 kg, round, Vanilla.",
+    "actual": "ORD-20261217-0001 17 Dec 2026, 20:29 20 Dec 2026, 15:00 1 x Custom Celebration Cake Special order: 1 kg, round, Vanilla.",
     "result": "Pass"
   },
   {
