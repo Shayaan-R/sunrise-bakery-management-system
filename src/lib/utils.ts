@@ -1,3 +1,4 @@
+// Module owner: Shayaan Rasheed (25046929).
 export { cn } from "cn";
 
 /** A business-rule failure with a message that is safe to show to the user. */

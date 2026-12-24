@@ -1,3 +1,4 @@
+// Module owner: Ismail Firushan Mohamed (25050143).
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import Link from "next/link";

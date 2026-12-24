@@ -1,3 +1,4 @@
+// Module owner: Ahmed Razan Ali Naseer (25046914).
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";

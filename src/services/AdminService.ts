@@ -1,3 +1,4 @@
+// Module owner: Shayaan Rasheed (25046929).
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma, transaction, type Tx } from "@/lib/db";

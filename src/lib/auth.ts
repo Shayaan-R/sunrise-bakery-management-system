@@ -1,3 +1,4 @@
+// Module owner: Shayaan Rasheed (25046929).
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";

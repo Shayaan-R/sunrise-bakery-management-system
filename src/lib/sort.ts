@@ -1,3 +1,4 @@
+// Module owner: Shayaan Rasheed (25046929).
 // Table sorting. The sorted column is kept in the address (?sort=column&dir=asc), like the filters,
 // so a sorted list survives paging, Back and bookmarks. Each table names the columns it allows.
 
