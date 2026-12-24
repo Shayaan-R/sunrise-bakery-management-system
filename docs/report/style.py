@@ -143,7 +143,7 @@ def apply(doc, title, author, first_page_plain=True):
 # ---- Submission layout: A4, centred headings, justified text ----
 
 PROJECT = "Sunrise Bakery Management System"
-GROUP = "[Group number]"
+GROUP = "Group 6"
 PRACTICE_NOTE = "Practice project: names, dates, meetings and reflections are sample content, prepared with AI assistance."
 DARK_GREY = RGBColor(0x40, 0x40, 0x40)
 AFTER_BORDERS = ("w:shd", "w:tabs", "w:suppressAutoHyphens", "w:kinsoku", "w:wordWrap", "w:overflowPunct", "w:topLinePunct",

@@ -86,7 +86,7 @@ for tab in body.iter(qn("w:tab")):  # page numbers on the contents page stop at 
     if tab.get(qn("w:pos")) and int(tab.get(qn("w:pos"))) > limit:
         tab.set(qn("w:pos"), str(limit))
 
-style.submission(doc, "Group Project Report", f"{style.PROJECT} (SBMS)")
+style.submission(doc, f"{style.GROUP} Project Report", f"{style.GROUP} \u2013 {style.PROJECT}")
 if doc.settings.element.find(qn("w:updateFields")) is None:
     update = OxmlElement("w:updateFields")
     update.set(qn("w:val"), "true")
