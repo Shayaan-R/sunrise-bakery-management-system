@@ -17,7 +17,7 @@ EXTRA = {'Shayaan Rasheed': {'attended': 30, 'team': 'Leading the group taught m
 
 MEMBERS = [
     {
-        "name": "Shayaan Rasheed", "id": "2401381", "role": "project lead",
+        "name": "Shayaan Rasheed", "id": "25046929", "role": "project lead",
         "scrum": "As project lead I kept the backlog in order of priority and made sure each sprint started from work the next module depended on.",
         "contributions": [
             "Ideas and background work. I proposed building SBMS as one web application with Next.js, a MySQL database and shadcn/ui components, so that the screens, the business rules and the database access live in one project. I also pushed for the rule that we build only what the case study asks for.",
@@ -37,7 +37,7 @@ MEMBERS = [
         ],
     },
     {
-        "name": "Mohamed Shafie", "id": "25000523", "role": "developer",
+        "name": "Mohamed Shafie", "id": "25046932", "role": "developer",
         "scrum": "As a developer I owned two modules and delivered them in Sprints 2 and 5.",
         "contributions": [
             "Ideas and background work. I analysed the inventory part of the case study: ingredients with a unique code, unit and reorder level, suppliers, deliveries with batch numbers and expiry dates, and the requirement to warn about low stock and near-expiry batches.",
@@ -47,7 +47,7 @@ MEMBERS = [
         ],
     },
     {
-        "name": "Ahmed Razan Ali Naseer", "id": "2500743", "role": "Scrum Master, QA and documentation lead",
+        "name": "Ahmed Razan Ali Naseer", "id": "25046914", "role": "Scrum Master, QA and documentation lead",
         "scrum": "As Scrum Master I ran the sprint meetings, kept the backlog visible to everyone and followed up on anything that was blocking a member.",
         "contributions": [
             "Ideas and background work. I read the case study line by line and turned it into a checklist of users, requirements, business rules and assumptions, which became our backlog.",

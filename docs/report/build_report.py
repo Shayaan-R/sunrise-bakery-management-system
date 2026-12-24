@@ -119,16 +119,16 @@ counter = {"Figure": 0, "Table": 0}
 
 # The group, as in docs/TEAM.md.
 TEAM = [
-    {"name": "Shayaan Rasheed", "id": "2401381", "role": "Project lead",
+    {"name": "Shayaan Rasheed", "id": "25046929", "role": "Project lead",
      "evidence": "the database schema and migration, the sample data, sign-in and the role and permission table, the administration screens, the shared layout and form components, and the production module (ProductionService and the production pages); the architecture design and the design-sprint diagrams.",
      "tasks": "Foundation (WP0): database schema, sign-in, roles and permissions, administration, layout and sample data. Production (WP3): recipes, daily plan, ingredient estimate and batch recording. Led the design sprint and owned the architecture."},
     {"name": "Ismail Firushan Mohamed", "id": "25050143", "role": "Developer",
      "evidence": "the product catalogue (ProductService and the products page) and counter sales (SalesService and the sales page), including the price-change audit and the stock reduction on a sale.",
      "tasks": "Product catalogue (WP1): products, categories, price changes and availability. Counter sales (WP5): sale entry, totals from current prices and stock reduction."},
-    {"name": "Mohamed Shafie", "id": "25000523", "role": "Developer",
+    {"name": "Mohamed Shafie", "id": "25046932", "role": "Developer",
      "evidence": "ingredient and supplier management (InventoryService and the inventory page, with deliveries, batches, expiry warnings, adjustments and the stock movement history) and the dashboard and nine reports (ReportService, the dashboard and reports pages).",
      "tasks": "Ingredients and suppliers (WP2): suppliers, ingredients, deliveries, batches and expiry, stock adjustments and movement history. Dashboard and reports (WP6): manager dashboard and the nine reports with filters."},
-    {"name": "Ahmed Razan Ali Naseer", "id": "2500743", "role": "Scrum Master, QA and documentation",
+    {"name": "Ahmed Razan Ali Naseer", "id": "25046914", "role": "Scrum Master, QA and documentation",
      "evidence": "customer orders and the customer area (OrderService, the orders pages and the shop page), the business-rule tests and browser check (tests/), the requirements analysis, the diagrams (docs/diagrams) and the group report.",
      "tasks": "Customer orders (WP4): standard and special orders, status sequence and the customer area. Testing (WP7): business-rule tests and browser check. Documents: requirements analysis, diagrams and the group report."},
 ]

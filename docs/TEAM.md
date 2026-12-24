@@ -5,10 +5,10 @@ generated from this split (`docs/report/build_report.py`, `docs/report/build_ind
 
 | Member | Student ID | Name | Role | Owns |
 |---|---|---|---|---|
-| A | 2401381 | Shayaan Rasheed | Project lead | WP0 foundation, WP3 production |
+| A | 25046929 | Shayaan Rasheed | Project lead | WP0 foundation, WP3 production |
 | B | 25050143 | Ismail Firushan Mohamed (Firushan) | Developer | WP1 product catalogue, WP5 counter sales |
-| C | 25000523 | Mohamed Shafie | Developer | WP2 ingredients and suppliers, WP6 dashboard and reports |
-| D | 2500743 | Ahmed Razan Ali Naseer | Scrum master, QA and documentation | WP4 customer orders, WP7 testing, D1-D3 documents |
+| C | 25046932 | Mohamed Shafie | Developer | WP2 ingredients and suppliers, WP6 dashboard and reports |
+| D | 25046914 | Ahmed Razan Ali Naseer | Scrum master, QA and documentation | WP4 customer orders, WP7 testing, D1-D3 documents |
 
 ## Work packages
 
