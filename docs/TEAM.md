@@ -6,7 +6,7 @@ generated from this split (`docs/report/build_report.py`, `docs/report/build_ind
 | Member | Student ID | Name | Role | Owns |
 |---|---|---|---|---|
 | A | 2401381 | Shayaan Rasheed | Project lead | WP0 foundation, WP3 production |
-| B | S2500151 | Ismail Firushan Mohamed (Firushan) | Developer | WP1 product catalogue, WP5 counter sales |
+| B | 25050143 | Ismail Firushan Mohamed (Firushan) | Developer | WP1 product catalogue, WP5 counter sales |
 | C | 25000523 | Mohamed Shafie | Developer | WP2 ingredients and suppliers, WP6 dashboard and reports |
 | D | 2500743 | Ahmed Razan Ali Naseer | Scrum master, QA and documentation | WP4 customer orders, WP7 testing, D1-D3 documents |
 
@@ -28,7 +28,7 @@ generated from this split (`docs/report/build_report.py`, `docs/report/build_ind
 
 ## Sprints
 
-The project ran from 1 June 2026 to 6 December 2026.
+The project ran from 1 June 2026 to 24 December 2026.
 
 | Sprint | Dates | Goal | Lead |
 |---|---|---|---|
@@ -40,4 +40,4 @@ The project ran from 1 June 2026 to 6 December 2026.
 | Sprint 4 | 28 Sep - 18 Oct 2026 | Customer orders, special orders, customer area, counter sales | Ahmed Razan, Firushan |
 | Sprint 5 | 19 Oct - 8 Nov 2026 | Dashboard, reports, administration | Mohamed Shafie, Shayaan |
 | Testing | 9 Nov - 22 Nov 2026 | Business-rule tests, browser check, defect fixing | Ahmed Razan |
-| Review and handover | 23 Nov - 6 Dec 2026 | Requirement check against the case study, report, demonstration | All |
+| Review and handover | 23 Nov - 24 Dec 2026 | Requirement check against the case study, report, demonstration | All |

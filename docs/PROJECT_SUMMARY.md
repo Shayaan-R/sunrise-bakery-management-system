@@ -59,7 +59,7 @@ Every movement stores the balance afterwards, the user and the time. Each step r
 - **One date field everywhere**: the shadcn Calendar in a pop-up, in the app's colours, with Today and Clear buttons. A customer order's collection time is a date plus a half-hourly time.
 - **Every list and report table can be sorted** by clicking a column header; the sort is kept in the address, so it survives paging and filter changes.
 - **Diagrams are drawn with Graphviz** from the real schema and service files.
-- **Group split as in the cinema project**, with the same four members: Shayaan leads and owns the foundation and production, Firushan owns the catalogue and counter sales, Mohamed Shafie owns inventory and reports, Ahmed Razan owns orders, testing and documents (`docs/TEAM.md`). Sprints run from 1 June to 6 December 2026. Contributions are evidenced by this division of work (module ownership, sprint goals, documents, meeting records), not by the Git commit history.
+- **Group split as in the cinema project**, with the same four members: Shayaan leads and owns the foundation and production, Firushan owns the catalogue and counter sales, Mohamed Shafie owns inventory and reports, Ahmed Razan owns orders, testing and documents (`docs/TEAM.md`). Sprints run from 1 June to 24 December 2026. Contributions are evidenced by this division of work (module ownership, sprint goals, documents, meeting records), not by the Git commit history.
 
 ## 6. What was done and tested
 

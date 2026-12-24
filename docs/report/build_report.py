@@ -122,7 +122,7 @@ TEAM = [
     {"name": "Shayaan Rasheed", "id": "2401381", "role": "Project lead",
      "evidence": "the database schema and migration, the sample data, sign-in and the role and permission table, the administration screens, the shared layout and form components, and the production module (ProductionService and the production pages); the architecture design and the design-sprint diagrams.",
      "tasks": "Foundation (WP0): database schema, sign-in, roles and permissions, administration, layout and sample data. Production (WP3): recipes, daily plan, ingredient estimate and batch recording. Led the design sprint and owned the architecture."},
-    {"name": "Ismail Firushan Mohamed", "id": "S2500151", "role": "Developer",
+    {"name": "Ismail Firushan Mohamed", "id": "25050143", "role": "Developer",
      "evidence": "the product catalogue (ProductService and the products page) and counter sales (SalesService and the sales page), including the price-change audit and the stock reduction on a sale.",
      "tasks": "Product catalogue (WP1): products, categories, price changes and availability. Counter sales (WP5): sale entry, totals from current prices and stock reduction."},
     {"name": "Mohamed Shafie", "id": "25000523", "role": "Developer",
@@ -133,9 +133,10 @@ TEAM = [
      "tasks": "Customer orders (WP4): standard and special orders, status sequence and the customer area. Testing (WP7): business-rule tests and browser check. Documents: requirements analysis, diagrams and the group report."},
 ]
 REFLECT = {'Shayaan Rasheed': ('Designing a relational schema from a case study, writing business rules as server-side service methods inside transactions, and planning work so that other members are never blocked by the foundation.', 'Leading the group meant explaining the architecture several times until everyone could build a module the same way. The hardest moment was Sprint 3, when the production rules depended on inventory work that was still in progress; we agreed the method signatures first so both could continue.', 'Agree the shared interfaces in the design sprint rather than in Sprint 1, and pair with each member on their first service method.'), 'Ismail Firushan Mohamed': ("Validating input on the server, recording an audit entry in the same transaction as the change it records, and building forms that keep the user's input when an action is refused.", 'My modules depended on the foundation and on product stock, so I had to keep in step with Shayaan and Mohamed. Raising questions early in the Monday meetings saved rework, for example agreeing in Sprint 1 how availability is calculated.', 'Write the tests for my modules alongside the code instead of handing them to QA at the end of the sprint.'), 'Mohamed Shafie': ('Tracking stock as batches with expiry dates, keeping two stock figures consistent inside one transaction, and writing report queries that filter by date, category and status.', 'Inventory sat in the middle of the system, so production and reports both waited on it. I learned to publish a small working part first so the others could start, and to ask for review when a rule was unclear.', 'Break the inventory work into smaller backlog items so progress is visible earlier in the sprint.'), 'Ahmed Razan Ali Naseer': ('Turning a case study into testable requirements, writing automated tests that check the database after each action, and drawing UML diagrams that match the code.', 'As Scrum Master I kept the meetings short and focused on blockers. Coordinating testing across four modules showed me how important it is that every rule has one owner who can answer questions about it.', 'Start the browser checks earlier, from Sprint 2, so defects are found while the module owner is still working on it.')}
-SUBMITTED = "4 December 2026"
+SUBMITTED = "24 December 2026"
+MOCK_NOTE = "Mock project: names, dates, meetings and reflections are sample content."  # shown on the cover; remove only when the real facts are in
 GROUP = ""  # group number, when known; it goes on the cover and in the footer
-# Sprints from 1 June 2026 to the first week of December 2026: (phase, activities, deliverables, end date).
+# Sprints from 1 June 2026 to 24 December 2026: (phase, activities, deliverables, end date).
 SPRINTS = [
     ("Analysis (1 Jun - 28 Jun 2026)", "Read the case study; list users, requirements, business rules and assumptions; prioritise; build the product backlog", "Requirements baseline (Chapter 2, Appendix A)", "28 June 2026"),
     ("Design (29 Jun - 26 Jul 2026)", "Architecture; use case, activity and class diagrams; database design; screen layout", "Diagrams and database design (Chapter 4, Appendix B)", "26 July 2026"),
@@ -145,7 +146,7 @@ SPRINTS = [
     ("Sprint 4 (28 Sep - 18 Oct 2026)", "Customer and special orders, customer area, counter sales", "Working orders and sales modules", "18 October 2026"),
     ("Sprint 5 (19 Oct - 8 Nov 2026)", "Manager dashboard, nine reports, administration and audit log", "Complete system (Chapter 5)", "8 November 2026"),
     ("Testing (9 Nov - 22 Nov 2026)", "Manual test cases with screenshots; automated business-rule tests and browser check; defect fixing", "Test evidence (Chapter 6, Appendix E)", "22 November 2026"),
-    ("Review and handover (23 Nov - 6 Dec 2026)", "Check every requirement against the case study; write the report; prepare the demonstration", "Final report and demo", "6 December 2026"),
+    ("Review and handover (23 Nov - 24 Dec 2026)", "Check every requirement against the case study; write the report; prepare the demonstration", "Final report and demo", "24 December 2026"),
 ]
 
 
@@ -261,7 +262,7 @@ cover.runs[7].text = "\nSubmission date: " + SUBMITTED
 cover.runs[8].text = "\nInstitution: University of the West of England, Bristol"
 cover.runs[9].text = ""
 cover.runs[10].text = ", "
-cover.runs[11].text = "School of Computing and Creative Technologies"
+cover.runs[11].text = "School of Computing and Creative Technologies\n\n" + MOCK_NOTE
 for run in cover.runs:
     if "[" in run.text:
         run.font.highlight_color = WD_COLOR_INDEX.YELLOW
@@ -368,7 +369,7 @@ put_after(body[45], [
 # ---------------------------------------------------------------- Chapter 3
 section(48, [
     "The group followed the Scrum framework (Schwaber and Sutherland, 2020). Scrum was chosen for three reasons. First, the system divides naturally into the six screens of the case study, and each can be delivered as a working increment at the end of a sprint. Second, the modules depend on each other (production needs ingredients and recipes; sales need product stock), so building in short iterations let the group test each dependency as soon as it existed instead of integrating everything at the end, which is the main weakness of a waterfall approach (Sommerville, 2016). Third, sprint reviews gave regular points at which to compare the product with the case study and remove anything that was not asked for.",
-    "The product backlog was the requirements catalogue in Appendix A. The project ran from 1 June to 6 December 2026: four weeks of analysis and four weeks of design, then five three-week implementation sprints, two weeks of testing and two weeks of review and handover (Section 3.3). Each implementation sprint ended with a working, tested increment. Ahmed Razan Ali Naseer acted as Scrum Master and Shayaan Rasheed, as project lead, kept the backlog in order of priority. Each module had one owner (Section 3.2), so sprint goals were set per module and a member's work could be reviewed against the requirements for that module. Shayaan also acted as Product Owner. Each sprint opened with a planning meeting on its first Monday, where owners chose the backlog items for their module, and closed with a sprint review, where each owner demonstrated their working module against the case study, followed by a short retrospective.",
+    "The product backlog was the requirements catalogue in Appendix A. The project ran from 1 June to 24 December 2026: four weeks of analysis and four weeks of design, then five three-week implementation sprints, two weeks of testing and just over four weeks of review and handover (Section 3.3). Each implementation sprint ended with a working, tested increment. Ahmed Razan Ali Naseer acted as Scrum Master and Shayaan Rasheed, as project lead, kept the backlog in order of priority. Each module had one owner (Section 3.2), so sprint goals were set per module and a member's work could be reviewed against the requirements for that module. Shayaan also acted as Product Owner. Each sprint opened with a planning meeting on its first Monday, where owners chose the backlog items for their module, and closed with a sprint review, where each owner demonstrated their working module against the case study, followed by a short retrospective.",
 ])
 fill(4, [[f"{m['name']} ({m['id']})", m["role"], m["tasks"]] for m in TEAM])
 fill(5, [[phase, activities, deliverables, end, "Complete"] for phase, activities, deliverables, end in SPRINTS])
@@ -379,7 +380,7 @@ fill(6, [
     ["Unauthorised access / data exposure", "L", "H", "Passwords stored as bcrypt hashes; signed session cookie; permission checked on the server in every service method; customer accounts see only their own orders; tests TC-04, TC-23 to TC-26.", "Shayaan Rasheed"],
 ])
 section(59, [
-    "The group met every Monday for about an hour, 27 meetings in total. Over the summer (June to mid-September) the meetings were held online on Microsoft Teams; from the start of term they were held in person on campus. Sprint planning, sprint reviews and retrospectives took place in the Monday meeting at the start and end of each sprint. Ahmed Razan Ali Naseer, as Scrum Master, took the minutes and shared them in a shared OneDrive folder the same day; a summary is in Appendix F. Between meetings the group used a WhatsApp group for quick questions.",
+    "The group met every Monday for about an hour, 30 meetings in total. Over the summer (June to mid-September) the meetings were held online on Microsoft Teams; from the start of term they were held in person on campus. Sprint planning, sprint reviews and retrospectives took place in the Monday meeting at the start and end of each sprint. Ahmed Razan Ali Naseer, as Scrum Master, took the minutes and shared them in a shared OneDrive folder the same day; a summary is in Appendix F. Between meetings the group used a WhatsApp group for quick questions.",
     "Tasks were tracked on a shared Trello board with one column per status (Backlog, In sprint, In progress, Review, Done). Each card was a backlog item from Appendix A and carried the name of its module owner. Problems that blocked a member were raised at the next meeting, or straight away in the WhatsApp group, and resolved by agreeing one interpretation of the case study, which was then written down as an assumption (Section 2.1).",
     "Tutor feedback was received at the end of the design phase and before testing. At the design review the tutor advised keeping the scope to the case study and showing how stock movements could be checked against the stock figures; both points were adopted (the scope decision in Section 7.1 and test TC-28). Before testing the tutor recommended evidencing each business rule with a named test, which led to the requirement-to-test mapping in Section 6.4.",
     "Task tracking and version control: the work was divided by module, so every backlog item had an owner from the start (Section 3.2), and the sprint goals and their owners are listed in Appendix F. Each member built their own module and the modules were combined into one shared code base, kept in a Git repository on GitHub together with the database migrations, tests, diagrams and this report.",
@@ -550,6 +551,7 @@ section(94, [
         ["Form side panels were too narrow for the delivery and order line items, and the background was blurred.", "The panel was widened and the blur removed.", "MT-12 and MT-17 screenshots show the full line items."],
         ["The product availability table on the counter sales screen was cut off at the right-hand edge, and choosing products from a drop-down list was slow at the counter.", "The table and drop-down list were replaced by product tiles that show the photo, price and stock and add the product with one tap.", "TC-05 passes with the new tiles (Appendix E)."],
         ["A review of the stock methods for simultaneous use found that two sales of the last item at the same moment could both pass the stock check, leaving stock below zero, and that two sales at the same moment could pick the same reference.", "Stock is now reduced by one conditional update, CHECK constraints refuse a negative balance, and a transaction that loses a reference clash is run again.", "TC-36 and TC-37 pass: of two simultaneous sales of the last item exactly one succeeds, and five simultaneous sales get five references."],
+        ["Two error messages in the customer orders module were unclear to Sales Staff (found in the peer walk-through on 20 November).", "Both messages were reworded to say what went wrong and what to do.", "Both messages were checked again in the browser as Sales Staff."],
     ], "Defects found and resolved", [2.6, 2.4, 1.8]),
     "Outstanding limitations. We could not test with real bakery staff, so the user-acceptance testing was done by group members playing each role. The manual tests follow the main paths and the most likely mistakes, not every combination of input; the automated tests carry the detailed cases. Simultaneous sales and stock changes are tested (TC-36, TC-37), but the system has not been load-tested with many users over a long period.",
 ])
@@ -709,7 +711,7 @@ blocks = [
     *table(["Test", "Scenario", "Result"], [[t.split(" ", 1)[0], t.split(" ", 1)[1], "Pass" if s == "passed" else "Fail"] for t, s in unit], "Automated business-rule test log", [0.6, 5.4, 0.7], 8),
     *table(["Check", "Scenario", "Observed", "Result"], [[u["id"], u["scenario"], u["actual"], u["result"]] for u in ui], "Browser check log", [0.6, 2.3, 3.2, 0.6], 8),
     heading("Appendix F – Project plan, sprint backlog and meeting records"),
-    para("The project ran from 1 June 2026 to 6 December 2026. The sprint plan and the owner of each sprint goal are below; the owner of each module is in Section 3.2."),
+    para("The project ran from 1 June 2026 to 24 December 2026. The sprint plan and the owner of each sprint goal are below; the owner of each module is in Section 3.2."),
     *table(["Sprint", "Goal", "Owner"], [
         ["Analysis (1 Jun - 28 Jun 2026)", "Case study analysis, requirements, business rules, assumptions, product backlog", "Ahmed Razan Ali Naseer"],
         ["Design (29 Jun - 26 Jul 2026)", "Architecture, UML diagrams, database design, screen layout", "Shayaan Rasheed"],
@@ -719,7 +721,7 @@ blocks = [
         ["Sprint 4 (28 Sep - 18 Oct 2026)", "Customer and special orders, customer area; counter sales", "Ahmed Razan Ali Naseer; Ismail Firushan Mohamed"],
         ["Sprint 5 (19 Oct - 8 Nov 2026)", "Dashboard and reports; administration and audit log", "Mohamed Shafie; Shayaan Rasheed"],
         ["Testing (9 Nov - 22 Nov 2026)", "Manual test cases with screenshots, automated tests, defect fixing", "Ahmed Razan Ali Naseer"],
-        ["Review and handover (23 Nov - 6 Dec 2026)", "Requirement check, report, demonstration", "All members"],
+        ["Review and handover (23 Nov - 24 Dec 2026)", "Requirement check, report, demonstration", "All members"],
     ], "Sprint plan", [2.2, 3.2, 1.6], 8),
     para("Sprint backlog. Each item refers to the requirements catalogue in Appendix A."),
     *table(["Sprint", "Backlog items", "Result at review"], [
@@ -728,7 +730,7 @@ blocks = [
         ["Sprint 3", "BR-05, BR-06, BR-07, BR-08, GUI-3 (recipes, plan, estimate, batch recording)", "Done; the insufficient-stock refusal demonstrated"],
         ["Sprint 4", "BR-09, BR-10, BR-11, GUI-4 (orders, special orders, customer area); BR-12, GUI-5 (counter sales)", "Done; Ready for Collection rule and counter sale demonstrated"],
         ["Sprint 5", "GUI-6 (dashboard, nine reports, filters); audit log and settings", "Done; reports checked against the sample data"],
-        [f"Testing", f"Manual tests TC-01 to TC-06 and MT-07 to MT-{len(MANUAL):02d}; automated TC-01 to TC-{len(unit):02d} and UI-01 to UI-12; peer walk-through; defect fixing", "All tests pass; six defects fixed (Table 3)"],
+        [f"Testing", f"Manual tests TC-01 to TC-06 and MT-07 to MT-{len(MANUAL):02d}; automated TC-01 to TC-{len(unit):02d} and UI-01 to UI-12; peer walk-through; defect fixing", "All tests pass; seven defects fixed (Table 3)"],
     ], "Sprint backlog", [1.0, 3.8, 2.0], 8),
     para("Meeting record. The group met every Monday; the table summarises the planning and review meetings and the decisions taken. Ahmed Razan Ali Naseer took the minutes."),
     *table(["Date", "Meeting", "Attended", "Decisions and actions"], [
